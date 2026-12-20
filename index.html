@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#1877f2">
+  <title>Facebook Reels Publisher</title>
+  <style>
+    :root{font-family:Inter,system-ui,-apple-system,Segoe UI,Arial,sans-serif;color:#182235;background:#f3f6fb}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh}
+    main{width:min(760px,calc(100% - 24px));margin:28px auto 50px}
+    .card{background:#fff;border:1px solid #e4e9f1;border-radius:20px;padding:clamp(18px,4vw,28px);box-shadow:0 12px 40px #16233a0b}
+    h1{font-size:clamp(25px,5vw,34px);margin:0 0 7px}
+    .muted{color:#66738a;line-height:1.55;margin:0 0 20px}
+    label{display:block;font-weight:700;margin:18px 0 7px}
+    input,select,textarea{font:inherit;width:100%;border:1px solid #cfd7e4;border-radius:11px;padding:12px;background:#fff}
+    textarea{min-height:95px;resize:vertical}
+    input[type=file]{padding:10px}
+    button{font:inherit;font-weight:750;border:0;border-radius:11px;padding:13px 16px;cursor:pointer}
+    button:disabled{opacity:.55;cursor:wait}
+    .primary{width:100%;margin-top:20px;background:#1877f2;color:white}
+    .secondary{background:#eaf2ff;color:#1458ad;white-space:nowrap}
+    .line{display:flex;gap:9px}
+    .line input{min-width:0;flex:1}
+    .hint{font-size:12px;color:#718096;line-height:1.5;margin:6px 0}
+    .pages-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:22px}
+    .pages-head label{margin:0}
+    .page-tools{display:flex;gap:8px}
+    .page-tools button{font-size:12px;padding:8px 10px;background:#edf2f8;color:#334155}
+    #pages{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin-top:10px}
+    .page{display:flex;align-items:center;gap:9px;border:1px solid #e1e7ef;border-radius:10px;padding:11px;font-size:14px}
+    .page input{width:18px;height:18px;margin:0;flex:none}
+    #status{display:none;margin-top:16px;padding:13px;border-radius:11px;line-height:1.5;overflow-wrap:anywhere}
+    #status.good{display:block;background:#eaf8ef;color:#176534}
+    #status.bad{display:block;background:#fff0f0;color:#a12626}
+    #results{margin-top:12px;display:grid;gap:8px}
+    .result{border:1px solid #e2e8f0;border-radius:10px;padding:11px;font-size:13px;line-height:1.45}
+    .ok{color:#176534;font-weight:700}.fail{color:#a12626;font-weight:700}
+    .warning{background:#fff8e6;color:#73520a;border-radius:10px;padding:12px;margin-top:18px;font-size:13px;line-height:1.5}
+    .topline{display:flex;justify-content:space-between;align-items:center;gap:12px}
+    .pill{font-size:12px;background:#eaf8ef;color:#176534;border-radius:99px;padding:6px 10px;font-weight:700}
+  </style>
+</head>
+<body>
+<main>
+  <section class="card">
+    <div class="topline"><h1>Facebook Reels Publisher</h1><span class="pill">No database</span></div>
+    <p class="muted">Upload one video and publish it to one, several, or all configured Facebook Pages.</p>
+
+    <label for="apiBase">Backend server URL</label>
+    <input id="apiBase" type="url" placeholder="https://your-node-service.onrender.com">
+    <p class="hint">Enter the deployed Node.js server URL. It is saved only in this browser.</p>
+
+    <label for="password">Dashboard password</label>
+    <div class="line">
+      <input id="password" type="password" placeholder="Your server ADMIN_PASSWORD" autocomplete="current-password">
+      <button class="secondary" id="loadPages" type="button">Load Pages</button>
+    </div>
+    <p class="hint">This is the password you create on your hosting provider. It is not a Facebook token.</p>
+
+    <div class="pages-head">
+      <label>Choose destination Pages</label>
+      <div class="page-tools">
+        <button id="selectAll" type="button">Select all</button>
+        <button id="clearAll" type="button">Clear</button>
+      </div>
+    </div>
+    <div id="pages"><p class="hint">Load your Pages to see the available destinations.</p></div>
+    <p class="hint" id="selectedCount">0 Pages selected</p>
+
+    <label for="video">Video file</label>
+    <input id="video" type="file" accept=".mp4,.mov,.m4v,video/mp4,video/quicktime">
+    <p class="hint">MP4, MOV, or M4V. The video is temporarily held in server memory and forwarded to Meta. The server does not save it to disk or a database.</p>
+
+    <label for="title">Reel title (optional)</label>
+    <input id="title" maxlength="255" placeholder="Write a short title">
+
+    <label for="caption">Caption</label>
+    <textarea id="caption" maxlength="2200" placeholder="Write your Reel caption..."></textarea>
+
+    <button class="primary" id="publish" type="button">Publish to selected Pages</button>
+    <div id="status" role="status" aria-live="polite"></div>
+    <div id="results"></div>
+
+    <div class="warning">
+      Keep Page Access Tokens only in your Node.js host's private environment variables. Never put tokens in this HTML file or a public GitHub repository. Revoke the tokens exposed in your earlier message and create fresh ones.
+    </div>
+  </section>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const apiBase = $("apiBase");
+  const password = $("password");
+  const pagesBox = $("pages");
+  const statusBox = $("status");
+  const resultsBox = $("results");
+  const publishButton = $("publish");
+
+  apiBase.value = localStorage.getItem("reels_api_base") || "";
+
+  function showStatus(message, good=false) {
+    statusBox.className = good ? "good" : "bad";
+    statusBox.textContent = message;
+  }
+
+  function getBase() {
+    const value = apiBase.value.trim().replace(/\/+$/, "");
+    if (!/^https:\/\/[^/]+/i.test(value) && !/^http:\/\/localhost(:\d+)?$/i.test(value)) {
+      throw new Error("Enter your HTTPS backend URL first.");
+    }
+    localStorage.setItem("reels_api_base", value);
+    return value;
+  }
+
+  async function request(path, options={}) {
+    const base = getBase();
+    if (!password.value) throw new Error("Enter your dashboard password.");
+    const headers = new Headers(options.headers || {});
+    headers.set("Authorization", "Bearer " + password.value);
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 90000);
+
+    try {
+      const response = await fetch(base + path, {
+        ...options,
+        headers,
+        mode: "cors",
+        signal: options.signal || controller.signal
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || `Server error ${response.status}`);
+      return data;
+    } catch (err) {
+      if (err.name === "AbortError") {
+        throw new Error("Request timed out while waking up the Render server. Tap the button again.");
+      }
+      if (err instanceof TypeError) {
+        throw new Error("Cannot reach backend (CORS blocked, server waking up, or wrong URL). Check FRONTEND_ORIGIN on Render.");
+      }
+      throw err;
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
+
+  function checkedIds() {
+    return [...pagesBox.querySelectorAll('input[type="checkbox"]:checked')].map((el) => el.value);
+  }
+
+  function updateCount() {
+    $("selectedCount").textContent = `${checkedIds().length} Page(s) selected`;
+  }
+
+  $("loadPages").addEventListener("click", async () => {
+    try {
+      $("loadPages").disabled = true;
+      showStatus("Connecting to server (may take ~50s if Render free tier is waking up)...", true);
+      const data = await request("/api/pages");
+      pagesBox.replaceChildren();
+      for (const page of data.pages) {
+        const label = document.createElement("label");
+        label.className = "page";
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.value = page.id;
+        checkbox.addEventListener("change", updateCount);
+        const name = document.createElement("span");
+        name.textContent = `${page.name} (${page.id})`;
+        label.append(checkbox, name);
+        pagesBox.append(label);
+      }
+      updateCount();
+      showStatus(`Loaded ${data.pages.length} configured Facebook Page(s).`, true);
+    } catch (error) {
+      showStatus(error.message);
+    } finally {
+      $("loadPages").disabled = false;
+    }
+  });
+
+  $("selectAll").addEventListener("click", () => {
+    pagesBox.querySelectorAll('input[type="checkbox"]').forEach((el) => el.checked = true);
+    updateCount();
+  });
+  $("clearAll").addEventListener("click", () => {
+    pagesBox.querySelectorAll('input[type="checkbox"]').forEach((el) => el.checked = false);
+    updateCount();
+  });
+
+  publishButton.addEventListener("click", async () => {
+    try {
+      const ids = checkedIds();
+      const file = $("video").files[0];
+      if (!ids.length) throw new Error("Select at least one Facebook Page.");
+      if (!file) throw new Error("Choose a video file.");
+      if (!/\.(mp4|mov|m4v)$/i.test(file.name)) throw new Error("Choose an MP4, MOV, or M4V file.");
+
+      const form = new FormData();
+      form.append("pageIds", JSON.stringify(ids));
+      form.append("title", $("title").value);
+      form.append("caption", $("caption").value);
+      form.append("video", file);
+
+      publishButton.disabled = true;
+      publishButton.textContent = "Publishing...";
+      resultsBox.replaceChildren();
+      showStatus(`Sending the video to ${ids.length} Page(s). Uploads run one at a time; keep this page open.`, true);
+
+      const uploadController = new AbortController();
+      const uploadTimeout = setTimeout(() => uploadController.abort(), 15 * 60 * 1000);
+      let data;
+      try {
+        data = await request("/api/reels/publish", {
+          method: "POST",
+          body: form,
+          signal: uploadController.signal
+        });
+      } finally {
+        clearTimeout(uploadTimeout);
+      }
+
+      showStatus(data.message + " " + data.note, data.ok);
+
+      for (const item of data.results || []) {
+        const row = document.createElement("div");
+        row.className = "result";
+        const name = document.createElement("strong");
+        name.textContent = item.pageName + " — ";
+        const status = document.createElement("span");
+        status.className = item.status === "accepted" ? "ok" : "fail";
+        status.textContent = item.status === "accepted" ? "Accepted by Meta" : "Failed";
+        row.append(name, status);
+        if (item.videoId) {
+          const detail = document.createElement("div");
+          detail.textContent = "Video ID: " + item.videoId;
+          row.append(detail);
+        }
+        if (item.error) {
+          const detail = document.createElement("div");
+          detail.textContent = item.error + (item.metaError ? " — " + item.metaError : "");
+          row.append(detail);
+        }
+        resultsBox.append(row);
+      }
+    } catch (error) {
+      showStatus(error.message);
+    } finally {
+      publishButton.disabled = false;
+      publishButton.textContent = "Publish to selected Pages";
+    }
+  });
+</script>
+</body>
+</html>
