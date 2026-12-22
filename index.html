@@ -1,3 +1,4 @@
+```html
 <!doctype html>
 <html lang="en">
 <head>
@@ -9,17 +10,19 @@
     :root{font-family:Inter,system-ui,-apple-system,Segoe UI,Arial,sans-serif;color:#182235;background:#f3f6fb}
     *{box-sizing:border-box}
     body{margin:0;min-height:100vh}
-    main{width:min(760px,calc(100% - 24px));margin:28px auto 50px}
+    main{width:min(820px,calc(100% - 24px));margin:28px auto 50px}
     .card{background:#fff;border:1px solid #e4e9f1;border-radius:20px;padding:clamp(18px,4vw,28px);box-shadow:0 12px 40px #16233a0b}
     h1{font-size:clamp(25px,5vw,34px);margin:0 0 7px}
-    .muted{color:#66738a;line-height:1.55;margin:0 0 20px}
-    label{display:block;font-weight:700;margin:18px 0 7px}
+    h2{font-size:18px;margin:0}
+    .muted{color:#66738a;line-height:1.55;margin:0 0 18px}
+    label{display:block;font-weight:700;margin:16px 0 7px}
     input,select,textarea{font:inherit;width:100%;border:1px solid #cfd7e4;border-radius:11px;padding:12px;background:#fff}
-    textarea{min-height:95px;resize:vertical}
+    textarea{min-height:80px;resize:vertical}
     input[type=file]{padding:10px}
-    button{font:inherit;font-weight:750;border:0;border-radius:11px;padding:13px 16px;cursor:pointer}
+    button,.btn-link{font:inherit;font-weight:750;border:0;border-radius:11px;padding:13px 16px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
     button:disabled{opacity:.55;cursor:wait}
-    .primary{width:100%;margin-top:20px;background:#1877f2;color:white}
+    .primary{width:100%;margin-top:16px;background:#1877f2;color:white}
+    .accent{width:100%;margin-top:10px;background:#0f766e;color:white}
     .secondary{background:#eaf2ff;color:#1458ad;white-space:nowrap}
     .line{display:flex;gap:9px}
     .line input{min-width:0;flex:1}
@@ -29,8 +32,15 @@
     .page-tools{display:flex;gap:8px}
     .page-tools button{font-size:12px;padding:8px 10px;background:#edf2f8;color:#334155}
     #pages{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin-top:10px}
-    .page{display:flex;align-items:center;gap:9px;border:1px solid #e1e7ef;border-radius:10px;padding:11px;font-size:14px}
+    .page{display:flex;align-items:center;gap:9px;border:1px solid #e1e7ef;border-radius:10px;padding:11px;font-size:14px;font-weight:500;margin:0}
     .page input{width:18px;height:18px;margin:0;flex:none}
+    .batch-banner{background:#eef6ff;border:1px solid #bfdbfe;border-radius:14px;padding:14px;margin-top:18px;display:grid;gap:10px}
+    .batch-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+    .batch-list{display:grid;gap:8px;max-height:420px;overflow-y:auto}
+    .batch-item{background:#fff;border:1px solid #dbe4f0;border-radius:10px;padding:10px;display:grid;gap:6px;font-size:13px}
+    .batch-item-head{display:flex;justify-content:space-between;gap:8px;font-weight:700}
+    .batch-item input,.batch-item textarea{padding:8px;font-size:13px;min-height:auto}
+    .batch-item textarea{min-height:52px}
     #status{display:none;margin-top:16px;padding:13px;border-radius:11px;line-height:1.5;overflow-wrap:anywhere}
     #status.good{display:block;background:#eaf8ef;color:#176534}
     #status.bad{display:block;background:#fff0f0;color:#a12626}
@@ -38,15 +48,23 @@
     .result{border:1px solid #e2e8f0;border-radius:10px;padding:11px;font-size:13px;line-height:1.45}
     .ok{color:#176534;font-weight:700}.fail{color:#a12626;font-weight:700}
     .warning{background:#fff8e6;color:#73520a;border-radius:10px;padding:12px;margin-top:18px;font-size:13px;line-height:1.5}
-    .topline{display:flex;justify-content:space-between;align-items:center;gap:12px}
+    .topline{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
     .pill{font-size:12px;background:#eaf8ef;color:#176534;border-radius:99px;padding:6px 10px;font-weight:700}
+    .nav-row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+    .nav-row .btn-link,.nav-row button{flex:1;min-width:200px}
+    .badge{font-size:11px;background:#dbeafe;color:#1d4ed8;padding:3px 8px;border-radius:99px;font-weight:700}
   </style>
 </head>
 <body>
 <main>
   <section class="card">
-    <div class="topline"><h1>Facebook Reels Publisher</h1><span class="pill">No database</span></div>
-    <p class="muted">Upload one video and publish it to one, several, or all configured Facebook Pages.</p>
+    <div class="topline"><h1>Facebook Reels Publisher</h1><span class="pill">No database · Render</span></div>
+    <p class="muted">Create 15 different edited Reels in <strong>edit.html</strong> and send them straight here to publish one unique video to each selected Facebook Page at once.</p>
+
+    <div class="nav-row">
+      <a class="btn-link secondary" href="edit.html">Open 15-Video Editor (edit.html)</a>
+      <button class="secondary" id="loadBatchBtn" type="button">Check received 15 videos</button>
+    </div>
 
     <label for="apiBase">Backend server URL</label>
     <input id="apiBase" type="url" placeholder="https://your-node-service.onrender.com">
@@ -69,22 +87,37 @@
     <div id="pages"><p class="hint">Load your Pages to see the available destinations.</p></div>
     <p class="hint" id="selectedCount">0 Pages selected</p>
 
-    <label for="video">Video file</label>
-    <input id="video" type="file" accept=".mp4,.mov,.m4v,video/mp4,video/quicktime">
-    <p class="hint">MP4, MOV, or M4V. The video is temporarily held in server memory and forwarded to Meta. The server does not save it to disk or a database.</p>
+    <!-- Batch 15-video receiver section -->
+    <div id="batchBox" class="batch-banner" hidden>
+      <div class="batch-head">
+        <h2 id="batchTitle">Received 15 edited videos</h2>
+        <button class="secondary" id="clearBatch" type="button" style="padding:6px 10px;font-size:12px">Clear batch</button>
+      </div>
+      <p class="hint" style="margin:0">Each video is matched in order to each selected Facebook Page (#1 → Page 1, #2 → Page 2, etc.). No database used — videos stay only in this browser until published.</p>
+      <div id="batchList" class="batch-list"></div>
+      <button class="accent" id="publishBatch" type="button">Publish all 15 unique videos to selected Pages</button>
+    </div>
 
-    <label for="title">Reel title (optional)</label>
-    <input id="title" maxlength="255" placeholder="Write a short title">
+    <details style="margin-top:18px" open id="singleDetails">
+      <summary style="cursor:pointer;font-weight:700;padding:6px 0">Or upload 1 single video (or multiple files) manually</summary>
+      <label for="video">Video file(s)</label>
+      <input id="video" type="file" accept=".mp4,.mov,.m4v,video/mp4,video/quicktime,video/webm" multiple>
+      <p class="hint">Select 1 video to send to all selected Pages, or select up to 15 videos to match 1-to-1 with your selected Pages.</p>
 
-    <label for="caption">Caption</label>
-    <textarea id="caption" maxlength="2200" placeholder="Write your Reel caption..."></textarea>
+      <label for="title">Reel title (optional)</label>
+      <input id="title" maxlength="255" placeholder="Write a short title">
 
-    <button class="primary" id="publish" type="button">Publish to selected Pages</button>
+      <label for="caption">Caption</label>
+      <textarea id="caption" maxlength="2200" placeholder="Write your Reel caption..."></textarea>
+
+      <button class="primary" id="publish" type="button">Publish to selected Pages</button>
+    </details>
+
     <div id="status" role="status" aria-live="polite"></div>
     <div id="results"></div>
 
     <div class="warning">
-      Keep Page Access Tokens only in your Node.js host's private environment variables. Never put tokens in this HTML file or a public GitHub repository. Revoke the tokens exposed in your earlier message and create fresh ones.
+      Keep Page Access Tokens only in your Node.js host's private environment variables. Never put tokens in this HTML file or a public GitHub repository.
     </div>
   </section>
 </main>
@@ -97,10 +130,54 @@
   const statusBox = $("status");
   const resultsBox = $("results");
   const publishButton = $("publish");
+  const publishBatchButton = $("publishBatch");
+
+  let receivedVideos = []; // Array of { name, title, caption, blob, mimeType, fileName }
 
   apiBase.value = localStorage.getItem("reels_api_base") || "";
 
-  function showStatus(message, good=false) {
+  // Temporary browser-only IndexedDB handoff (no server database)
+  function openHandoffDB() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open("reels_handoff_db", 1);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains("batch")) {
+          req.result.createObjectStore("batch", { keyPath: "id" });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function readBatchFromBrowser() {
+    try {
+      const db = await openHandoffDB();
+      const tx = db.transaction("batch", "readonly");
+      const store = tx.objectStore("batch");
+      const items = await new Promise((resolve, reject) => {
+        const r = store.getAll();
+        r.onsuccess = () => resolve(r.result || []);
+        r.onerror = () => reject(r.error);
+      });
+      db.close();
+      return items.sort((a, b) => a.id - b.id);
+    } catch {
+      return [];
+    }
+  }
+
+  async function clearBatchFromBrowser() {
+    try {
+      const db = await openHandoffDB();
+      const tx = db.transaction("batch", "readwrite");
+      tx.objectStore("batch").clear();
+      await new Promise((res) => { tx.oncomplete = res; });
+      db.close();
+    } catch {}
+  }
+
+  function showStatus(message, good = false) {
     statusBox.className = good ? "good" : "bad";
     statusBox.textContent = message;
   }
@@ -114,7 +191,7 @@
     return value;
   }
 
-  async function request(path, options={}) {
+  async function request(path, options = {}) {
     const base = getBase();
     if (!password.value) throw new Error("Enter your dashboard password.");
     const headers = new Headers(options.headers || {});
@@ -146,13 +223,73 @@
     }
   }
 
-  function checkedIds() {
-    return [...pagesBox.querySelectorAll('input[type="checkbox"]:checked')].map((el) => el.value);
+  function checkedPages() {
+    return [...pagesBox.querySelectorAll('input[type="checkbox"]:checked')].map((el) => ({
+      id: el.value,
+      name: el.dataset.name || el.value
+    }));
   }
 
   function updateCount() {
-    $("selectedCount").textContent = `${checkedIds().length} Page(s) selected`;
+    const sel = checkedPages();
+    $("selectedCount").textContent = `${sel.length} Page(s) selected`;
+    if (receivedVideos.length) renderBatchList();
   }
+
+  function renderBatchList() {
+    const list = $("batchList");
+    const selPages = checkedPages();
+    list.replaceChildren();
+    $("batchTitle").textContent = `Received ${receivedVideos.length} edited video(s)`;
+    $("batchBox").hidden = receivedVideos.length === 0;
+    if (receivedVideos.length) $("singleDetails").open = false;
+
+    receivedVideos.forEach((vItem, i) => {
+      const row = document.createElement("div");
+      row.className = "batch-item";
+
+      const head = document.createElement("div");
+      head.className = "batch-item-head";
+      const pageLabel = selPages[i] ? `→ ${selPages[i].name}` : "(select more Pages to assign)";
+      head.innerHTML = `<span>#${i + 1} · ${vItem.fileName}</span><span class="badge">${pageLabel}</span>`;
+      row.append(head);
+
+      const tInput = document.createElement("input");
+      tInput.placeholder = "Title (optional)";
+      tInput.value = vItem.title || "";
+      tInput.oninput = () => { vItem.title = tInput.value; };
+      row.append(tInput);
+
+      const cInput = document.createElement("textarea");
+      cInput.placeholder = "Caption for this video...";
+      cInput.value = vItem.caption || "";
+      cInput.oninput = () => { vItem.caption = cInput.value; };
+      row.append(cInput);
+
+      list.append(row);
+    });
+  }
+
+  async function checkReceivedBatch(notify = false) {
+    const items = await readBatchFromBrowser();
+    receivedVideos = items;
+    renderBatchList();
+    if (items.length) {
+      showStatus(`Loaded ${items.length} edited videos from edit.html! Now load and select your Facebook Pages, then tap "Publish all 15 unique videos".`, true);
+    } else if (notify) {
+      showStatus("No edited videos received yet. Open edit.html, generate 15 videos, and tap 'Send all 15 to Facebook Publisher'.");
+    }
+  }
+
+  $("loadBatchBtn").addEventListener("click", () => checkReceivedBatch(true));
+
+  $("clearBatch").addEventListener("click", async () => {
+    await clearBatchFromBrowser();
+    receivedVideos = [];
+    renderBatchList();
+    $("singleDetails").open = true;
+    showStatus("Cleared received videos.", true);
+  });
 
   $("loadPages").addEventListener("click", async () => {
     try {
@@ -166,6 +303,7 @@
         const checkbox = document.createElement("input");
         checkbox.type = "checkbox";
         checkbox.value = page.id;
+        checkbox.dataset.name = page.name;
         checkbox.addEventListener("change", updateCount);
         const name = document.createElement("span");
         name.textContent = `${page.name} (${page.id})`;
@@ -190,60 +328,153 @@
     updateCount();
   });
 
+  function appendResultRow(pageName, statusText, ok, extra) {
+    const row = document.createElement("div");
+    row.className = "result";
+    const name = document.createElement("strong");
+    name.textContent = pageName + " — ";
+    const status = document.createElement("span");
+    status.className = ok ? "ok" : "fail";
+    status.textContent = statusText;
+    row.append(name, status);
+    if (extra) {
+      const detail = document.createElement("div");
+      detail.textContent = extra;
+      row.append(detail);
+    }
+    resultsBox.append(row);
+  }
+
+  // Publish 15 unique videos (1 video per selected Page)
+  publishBatchButton.addEventListener("click", async () => {
+    try {
+      const selPages = checkedPages();
+      if (!selPages.length) throw new Error("Select at least one Facebook Page.");
+      if (!receivedVideos.length) throw new Error("No edited videos to publish.");
+      getBase();
+      if (!password.value) throw new Error("Enter your dashboard password.");
+
+      const count = Math.min(selPages.length, receivedVideos.length);
+      publishBatchButton.disabled = true;
+      publishBatchButton.textContent = `Publishing 0 / ${count}...`;
+      resultsBox.replaceChildren();
+
+      let okCount = 0;
+      for (let i = 0; i < count; i++) {
+        const page = selPages[i];
+        const vItem = receivedVideos[i];
+        publishBatchButton.textContent = `Publishing ${i + 1} / ${count}...`;
+        showStatus(`Uploading video #${i + 1} (${vItem.fileName}) to ${page.name} (${i + 1}/${count})...`, true);
+
+        const ext = (vItem.mimeType || "").includes("mp4") ? "mp4" : "webm";
+        const fileObj = new File([vItem.blob], vItem.fileName || `reel-${String(i + 1).padStart(2, "0")}.${ext}`, {
+          type: vItem.mimeType || "video/mp4"
+        });
+
+        const form = new FormData();
+        form.append("pageIds", JSON.stringify([page.id]));
+        form.append("title", vItem.title || "");
+        form.append("caption", vItem.caption || "");
+        form.append("video", fileObj);
+
+        const uploadController = new AbortController();
+        const uploadTimeout = setTimeout(() => uploadController.abort(), 5 * 60 * 1000);
+        try {
+          const data = await request("/api/reels/publish", {
+            method: "POST",
+            body: form,
+            signal: uploadController.signal
+          });
+          const item = (data.results && data.results[0]) || {};
+          if (item.status === "accepted" || data.ok) {
+            okCount++;
+            appendResultRow(page.name, `Accepted by Meta (#${i + 1} ${vItem.fileName})`, true, item.videoId ? "Video ID: " + item.videoId : "");
+          } else {
+            appendResultRow(page.name, `Failed (#${i + 1})`, false, (item.error || data.error || "Unknown error") + (item.metaError ? " — " + item.metaError : ""));
+          }
+        } catch (err) {
+          appendResultRow(page.name, `Failed (#${i + 1})`, false, err.message);
+        } finally {
+          clearTimeout(uploadTimeout);
+        }
+      }
+
+      showStatus(`Batch complete: ${okCount} of ${count} unique videos accepted by Meta.`, okCount > 0);
+    } catch (error) {
+      showStatus(error.message);
+    } finally {
+      publishBatchButton.disabled = false;
+      publishBatchButton.textContent = "Publish all 15 unique videos to selected Pages";
+    }
+  });
+
+  // Manual upload (1 video to all selected Pages, OR multiple selected files matched 1-to-1)
   publishButton.addEventListener("click", async () => {
     try {
-      const ids = checkedIds();
-      const file = $("video").files[0];
-      if (!ids.length) throw new Error("Select at least one Facebook Page.");
-      if (!file) throw new Error("Choose a video file.");
-      if (!/\.(mp4|mov|m4v)$/i.test(file.name)) throw new Error("Choose an MP4, MOV, or M4V file.");
-
-      const form = new FormData();
-      form.append("pageIds", JSON.stringify(ids));
-      form.append("title", $("title").value);
-      form.append("caption", $("caption").value);
-      form.append("video", file);
+      const selPages = checkedPages();
+      const files = [...$("video").files];
+      if (!selPages.length) throw new Error("Select at least one Facebook Page.");
+      if (!files.length) throw new Error("Choose a video file.");
 
       publishButton.disabled = true;
       publishButton.textContent = "Publishing...";
       resultsBox.replaceChildren();
-      showStatus(`Sending the video to ${ids.length} Page(s). Uploads run one at a time; keep this page open.`, true);
 
-      const uploadController = new AbortController();
-      const uploadTimeout = setTimeout(() => uploadController.abort(), 15 * 60 * 1000);
-      let data;
-      try {
-        data = await request("/api/reels/publish", {
-          method: "POST",
-          body: form,
-          signal: uploadController.signal
-        });
-      } finally {
-        clearTimeout(uploadTimeout);
-      }
+      if (files.length === 1) {
+        const file = files[0];
+        const form = new FormData();
+        form.append("pageIds", JSON.stringify(selPages.map(p => p.id)));
+        form.append("title", $("title").value);
+        form.append("caption", $("caption").value);
+        form.append("video", file);
 
-      showStatus(data.message + " " + data.note, data.ok);
-
-      for (const item of data.results || []) {
-        const row = document.createElement("div");
-        row.className = "result";
-        const name = document.createElement("strong");
-        name.textContent = item.pageName + " — ";
-        const status = document.createElement("span");
-        status.className = item.status === "accepted" ? "ok" : "fail";
-        status.textContent = item.status === "accepted" ? "Accepted by Meta" : "Failed";
-        row.append(name, status);
-        if (item.videoId) {
-          const detail = document.createElement("div");
-          detail.textContent = "Video ID: " + item.videoId;
-          row.append(detail);
+        showStatus(`Sending the video to ${selPages.length} Page(s). Uploads run one at a time; keep this page open.`, true);
+        const uploadController = new AbortController();
+        const uploadTimeout = setTimeout(() => uploadController.abort(), 15 * 60 * 1000);
+        let data;
+        try {
+          data = await request("/api/reels/publish", {
+            method: "POST",
+            body: form,
+            signal: uploadController.signal
+          });
+        } finally {
+          clearTimeout(uploadTimeout);
         }
-        if (item.error) {
-          const detail = document.createElement("div");
-          detail.textContent = item.error + (item.metaError ? " — " + item.metaError : "");
-          row.append(detail);
+
+        showStatus(data.message + " " + (data.note || ""), data.ok);
+        for (const item of data.results || []) {
+          const extra = item.videoId
+            ? "Video ID: " + item.videoId
+            : (item.error ? item.error + (item.metaError ? " — " + item.metaError : "") : "");
+          appendResultRow(item.pageName, item.status === "accepted" ? "Accepted by Meta" : "Failed", item.status === "accepted", extra);
         }
-        resultsBox.append(row);
+      } else {
+        const count = Math.min(selPages.length, files.length);
+        let okCount = 0;
+        for (let i = 0; i < count; i++) {
+          const page = selPages[i];
+          const file = files[i];
+          showStatus(`Sending ${file.name} to ${page.name} (${i + 1}/${count})...`, true);
+          const form = new FormData();
+          form.append("pageIds", JSON.stringify([page.id]));
+          form.append("title", $("title").value);
+          form.append("caption", $("caption").value);
+          form.append("video", file);
+          try {
+            const data = await request("/api/reels/publish", { method: "POST", body: form });
+            const item = (data.results && data.results[0]) || {};
+            if (item.status === "accepted" || data.ok) {
+              okCount++;
+              appendResultRow(page.name, `Accepted (${file.name})`, true, item.videoId ? "Video ID: " + item.videoId : "");
+            } else {
+              appendResultRow(page.name, `Failed (${file.name})`, false, item.error || data.error || "Unknown error");
+            }
+          } catch (err) {
+            appendResultRow(page.name, `Failed (${file.name})`, false, err.message);
+          }
+        }
+        showStatus(`Done: ${okCount} of ${count} videos accepted by Meta.`, okCount > 0);
       }
     } catch (error) {
       showStatus(error.message);
@@ -252,6 +483,10 @@
       publishButton.textContent = "Publish to selected Pages";
     }
   });
+
+  // Auto-check if redirected from edit.html with 15 rendered videos
+  checkReceivedBatch(false);
 </script>
 </body>
 </html>
+```
