@@ -1,4 +1,4 @@
-
+```html
 <!doctype html>
 <html lang="en">
 <head>
@@ -94,6 +94,10 @@
         <button class="secondary" id="clearBatch" type="button" style="padding:6px 10px;font-size:12px">Clear batch</button>
       </div>
       <p class="hint" style="margin:0">Each video is matched in order to each selected Facebook Page (#1 → Page 1, #2 → Page 2, etc.). No database used — videos stay only in this browser until published.</p>
+      <div class="line" style="align-items:stretch">
+        <textarea id="batchComment" rows="2" maxlength="2200" placeholder="Optional first comment for all 15 videos..." style="min-height:48px"></textarea>
+        <button class="secondary" id="applyBatchComment" type="button">Apply to all</button>
+      </div>
       <div id="batchList" class="batch-list"></div>
       <button class="accent" id="publishBatch" type="button">Publish all 15 unique videos to selected Pages</button>
     </div>
@@ -109,6 +113,9 @@
 
       <label for="caption">Caption</label>
       <textarea id="caption" maxlength="2200" placeholder="Write your Reel caption..."></textarea>
+
+      <label for="comment">First comment (optional)</label>
+      <textarea id="comment" maxlength="2200" placeholder="Write a first comment to post automatically after the Reel..."></textarea>
 
       <button class="primary" id="publish" type="button">Publish to selected Pages</button>
     </details>
@@ -266,6 +273,12 @@
       cInput.oninput = () => { vItem.caption = cInput.value; };
       row.append(cInput);
 
+      const cmInput = document.createElement("textarea");
+      cmInput.placeholder = "First comment (optional)...";
+      cmInput.value = vItem.comment || "";
+      cmInput.oninput = () => { vItem.comment = cmInput.value; };
+      row.append(cmInput);
+
       list.append(row);
     });
   }
@@ -282,6 +295,13 @@
   }
 
   $("loadBatchBtn").addEventListener("click", () => checkReceivedBatch(true));
+
+  $("applyBatchComment").addEventListener("click", () => {
+    const val = $("batchComment").value;
+    receivedVideos.forEach(item => { item.comment = val; });
+    renderBatchList();
+    showStatus("Applied first comment to all " + receivedVideos.length + " videos.", true);
+  });
 
   $("clearBatch").addEventListener("click", async () => {
     await clearBatchFromBrowser();
@@ -327,6 +347,12 @@
     pagesBox.querySelectorAll('input[type="checkbox"]').forEach((el) => el.checked = false);
     updateCount();
   });
+
+  function formatCommentInfo(item) {
+    if (!item || !item.commentStatus || item.commentStatus === "skipped") return "";
+    if (item.commentStatus === "posted") return " · Comment posted" + (item.commentId ? " (ID: " + item.commentId + ")" : "");
+    return " · Comment failed: " + (item.commentError || "Unknown error");
+  }
 
   function appendResultRow(pageName, statusText, ok, extra) {
     const row = document.createElement("div");
@@ -375,6 +401,8 @@
         form.append("pageIds", JSON.stringify([page.id]));
         form.append("title", vItem.title || "");
         form.append("caption", vItem.caption || "");
+        const bComment = (vItem.comment || $("batchComment").value || "").trim();
+        if (bComment) form.append("comment", bComment);
         form.append("video", fileObj);
 
         const uploadController = new AbortController();
@@ -388,7 +416,7 @@
           const item = (data.results && data.results[0]) || {};
           if (item.status === "accepted" || data.ok) {
             okCount++;
-            appendResultRow(page.name, `Accepted by Meta (#${i + 1} ${vItem.fileName})`, true, item.videoId ? "Video ID: " + item.videoId : "");
+            appendResultRow(page.name, `Accepted by Meta (#${i + 1} ${vItem.fileName})`, true, (item.videoId ? "Video ID: " + item.videoId : "") + formatCommentInfo(item));
           } else {
             appendResultRow(page.name, `Failed (#${i + 1})`, false, (item.error || data.error || "Unknown error") + (item.metaError ? " — " + item.metaError : ""));
           }
@@ -426,6 +454,8 @@
         form.append("pageIds", JSON.stringify(selPages.map(p => p.id)));
         form.append("title", $("title").value);
         form.append("caption", $("caption").value);
+        const sComment = $("comment").value.trim();
+        if (sComment) form.append("comment", sComment);
         form.append("video", file);
 
         showStatus(`Sending the video to ${selPages.length} Page(s). Uploads run one at a time; keep this page open.`, true);
@@ -445,7 +475,7 @@
         showStatus(data.message + " " + (data.note || ""), data.ok);
         for (const item of data.results || []) {
           const extra = item.videoId
-            ? "Video ID: " + item.videoId
+            ? "Video ID: " + item.videoId + formatCommentInfo(item)
             : (item.error ? item.error + (item.metaError ? " — " + item.metaError : "") : "");
           appendResultRow(item.pageName, item.status === "accepted" ? "Accepted by Meta" : "Failed", item.status === "accepted", extra);
         }
@@ -460,13 +490,15 @@
           form.append("pageIds", JSON.stringify([page.id]));
           form.append("title", $("title").value);
           form.append("caption", $("caption").value);
+          const mComment = $("comment").value.trim();
+          if (mComment) form.append("comment", mComment);
           form.append("video", file);
           try {
             const data = await request("/api/reels/publish", { method: "POST", body: form });
             const item = (data.results && data.results[0]) || {};
             if (item.status === "accepted" || data.ok) {
               okCount++;
-              appendResultRow(page.name, `Accepted (${file.name})`, true, item.videoId ? "Video ID: " + item.videoId : "");
+              appendResultRow(page.name, `Accepted (${file.name})`, true, (item.videoId ? "Video ID: " + item.videoId : "") + formatCommentInfo(item));
             } else {
               appendResultRow(page.name, `Failed (${file.name})`, false, item.error || data.error || "Unknown error");
             }
