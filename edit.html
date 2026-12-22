@@ -38,6 +38,8 @@ a{color:var(--act)}
 #grid button[aria-pressed=true]{outline:3px solid var(--ink)}
 .batch-controls{display:grid;gap:8px;grid-template-columns:1fr;align-items:end}
 .batch-btns{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.send-row{display:grid;gap:8px;grid-template-columns:1fr 120px;align-items:end}
+@media (max-width:520px){.send-row{grid-template-columns:1fr}}
 .logo-sheet-box{border:1px dashed var(--line);border-radius:10px;padding:10px;display:grid;gap:8px;background:var(--bg)}
 .sheet-opts{display:grid;gap:8px;grid-template-columns:90px 90px 1fr;align-items:center}
 @media (max-width:520px){.sheet-opts{grid-template-columns:1fr 1fr}.check-inline{grid-column:1/-1;padding-top:0}}
@@ -141,7 +143,11 @@ a{color:var(--act)}
     <h2>All 15 generated videos (full video, no cuts)</h2>
     <span id="clipCount" class="muted">15 videos</span>
   </div>
-  <button id="sendToFb" class="fb-btn" type="button">Send all 15 videos to Facebook Publisher (index.html)</button>
+  <div class="send-row">
+    <button id="sendToFb" class="fb-btn" type="button">Send all 15 videos to Facebook Publisher (index.html)</button>
+    <label>Start from #<input type="number" id="startFrom" value="1" min="1" max="15"></label>
+  </div>
+  <p class="muted">Low-memory mobile mode: renders 1 video at a time, stops each capture stream after saving, and skips already-saved videos if you change "Start from #".</p>
   <div id="clips"></div>
 </section>
 </main>
@@ -149,6 +155,11 @@ a{color:var(--act)}
 const $=id=>document.getElementById(id), cv=$('c'), x=cv.getContext('2d');
 const v=document.createElement('video'); v.playsInline=true;
 const music=new Audio(); music.loop=true;
+// Tiny reusable offscreen canvas for zero-GPU-leak smooth background blur
+const blurCv=document.createElement('canvas'); blurCv.width=45; blurCv.height=80;
+const blurCtx=blurCv.getContext('2d');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
 let hp, comp, file=null, customLogo=null, busy=false, ac, out, vGain, mGain;
 let asr, clips=[], activeClip=null, fileName='reel', isRecording=false;
 let sheetSourceImg=null, cutLogos=[], cutLogoImgs=[];
@@ -239,7 +250,6 @@ function sliceLogoSheet(){
   const rows = Math.max(1, Math.min(8, +$('sheetRows').value || 4));
   const trimText = $('trimText').checked;
 
-  // Downscale huge phone images to max 800px so cutting stays fast & low-memory
   const maxDim = 800;
   const srcW = sheetSourceImg.naturalWidth, srcH = sheetSourceImg.naturalHeight;
   const downScale = Math.min(1, maxDim / Math.max(srcW, srcH));
@@ -421,20 +431,17 @@ function renderFrame(ctx,opts,isThumb){
     const mode=$('fit').value;
     const look=`brightness(${$('bright').value}%) contrast(${$('contrast').value}%) saturate(${$('sat').value}%) ${opts.look}`;
     if(mode==='blur'){
-      // Skip expensive Gaussian blur on mini thumbnails to prevent Android Chrome crashes
-      if(isThumb){
-        ctx.filter='brightness(38%)';
-        placeOn(ctx,big);
-      }else{
-        ctx.filter='blur(18px) brightness(60%)';
-        placeOn(ctx,big);
-      }
+      // Zero-GPU-leak blur: draw video tiny (45x80) and stretch up smoothly
+      blurCtx.drawImage(v,0,0,45,80);
+      ctx.globalAlpha=0.58;
+      ctx.drawImage(blurCv,0,0,720,1280);
+      ctx.globalAlpha=1;
     }
     const baseZoom=+opts.zoom||1;
     const z=baseZoom*($('zoom').checked && Math.floor(v.currentTime/3)%2 ? 1.12 : 1);
     ctx.filter=look; placeOn(ctx,(mode==='fill'?big:small)*z); ctx.filter='none';
     if(!isThumb){
-      const shade=ctx.createRadialGradient(360,640,450,360,640,760); shade.addColorStop(0,'rgba(0,0,0,0)'); shade.addColorStop(1,'rgba(0,0,0,.35)');
+      const shade=ctx.createRadialGradient(360,640,450,360,640,760); shade.addColorStop(0,'rgba(0,0,0,0)'); shade.addColorStop(1,'rgba(0,0,0,.32)');
       ctx.fillStyle=shade; ctx.fillRect(0,0,720,1280);
     }
   }
@@ -644,6 +651,7 @@ function pop(){
 let beat=-1;
 const playPart=end=>new Promise(r=>(function loop(){draw(); const n=Math.floor(v.currentTime/3); if($('sfx').checked&&n!==beat){beat=n; pop()} if(v.currentTime<end&&!v.ended) requestAnimationFrame(loop); else r()})());
 
+// Zero-leak mobile-safe MediaRecorder: clones audio tracks and stops ALL tracks after every video
 async function recordCurrentToBlob(){
   const parts=keepParts();
   if(!parts.length) throw new Error('Nothing left to play. Check Start, End and Remove parts.');
@@ -654,14 +662,14 @@ async function recordCurrentToBlob(){
   if($('clean').checked) vGain.connect(hp); else {vGain.connect(out); vGain.connect(ac.destination)}
 
   const type=['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
-  const stream=cv.captureStream(30);
-  out.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
-  const data=[];
-  // 2.5 Mbps keeps 720x1280 crisp while using much less mobile RAM
-  const rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:2500000});
+  const stream=cv.captureStream(24);
+  out.stream.getAudioTracks().forEach(t=>stream.addTrack(t.clone()));
+  let data=[];
+  const rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:2000000});
   rec.ondataavailable=e=>{if(e.data && e.data.size) data.push(e.data)};
 
   isRecording=true;
+  let blob;
   try{
     music.currentTime=0; beat=-1;
     for(const [a,b] of parts){
@@ -671,10 +679,16 @@ async function recordCurrentToBlob(){
       rec.pause(); v.pause(); music.pause();
     }
     await new Promise(r=>{rec.onstop=r; rec.stop()});
+    blob=new Blob(data,{type});
   }finally{
     isRecording=false;
+    v.pause(); music.pause();
+    // Crucial for Android Chrome: stop every capture track so hardware encoder is freed immediately
+    stream.getTracks().forEach(t=>{try{t.stop()}catch{}});
+    data.length=0;
+    data=null;
   }
-  return { blob: new Blob(data,{type}), type };
+  return { blob, type };
 }
 
 async function run(record){
@@ -710,20 +724,21 @@ async function run(record){
   lock(false);
 }
 
-// Stream each rendered video straight to IndexedDB one-by-one to prevent mobile RAM crashes
+// Render 1 video at a time, release encoder tracks, pause 400ms for GC, and save straight to IndexedDB
 $('sendToFb').onclick = async () => {
   if(busy) return;
   if(!v.videoWidth) return say('Choose a video first.');
   if(!clips.length) return say('Generate 15 videos first.');
+  const startIdx = Math.max(0, Math.min(clips.length-1, (parseInt($('startFrom').value,10)||1)-1));
   lock(true);
   try{
-    await clearBatchDB();
-    for(let i=0;i<clips.length;i++){
+    if(startIdx===0) await clearBatchDB();
+    for(let i=startIdx;i<clips.length;i++){
       const c=clips[i];
       $('sendToFb').textContent=`Rendering ${i+1} / ${clips.length} (${c.name})...`;
       say(`Rendering video ${i+1}/${clips.length} (${c.name})... Keep this tab open.`);
       await load(c,false);
-      const { blob, type } = await recordCurrentToBlob();
+      let { blob, type } = await recordCurrentToBlob();
       const ext = type.includes('mp4') ? 'mp4' : 'webm';
       await putOneBatchItem({
         id: i,
@@ -734,12 +749,16 @@ $('sendToFb').onclick = async () => {
         mimeType: type,
         blob
       });
+      blob = null;
+      if(c.ui) c.ui.headLeft.textContent=`#${i+1} ✓`;
+      // Give Android Chrome hardware encoder & GC a moment to release memory
+      await sleep(400);
     }
     say('All '+clips.length+' edited videos ready! Opening Facebook Publisher...');
     window.location.href = 'index.html?batch=1';
   }catch(e){
     v.pause(); music.pause();
-    say('Batch render failed: '+e.message);
+    say('Batch render stopped: '+e.message+'. You can resume by setting "Start from #" above.');
   }finally{
     $('sendToFb').textContent='Send all 15 videos to Facebook Publisher (index.html)';
     lock(false);
@@ -762,7 +781,6 @@ function renderClips(){
     head.append(headLeft, headMeta);
     card.append(head);
 
-    // Lightweight 120x213 canvas avoids mobile GPU crashes
     const thumb=document.createElement('canvas');
     thumb.width=120; thumb.height=213;
     thumb.className='clip-thumb';
@@ -884,7 +902,7 @@ function renderClips(){
     actions.append(editBtn,exportBtn);
     card.append(actions);
 
-    c.ui={card, headMeta, nameInput, filterSel, logoSel, colorInput, zoomInput, zoomText, capInput};
+    c.ui={card, headLeft, headMeta, nameInput, filterSel, logoSel, colorInput, zoomInput, zoomText, capInput};
     $('clips').append(card);
   });
 }
