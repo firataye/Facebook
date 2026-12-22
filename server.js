@@ -1,3 +1,4 @@
+```javascript
 import express from "express";
 import multer from "multer";
 import cors from "cors";
@@ -85,12 +86,12 @@ app.use(rateLimit({
 const maxBytes = Number(process.env.MAX_VIDEO_BYTES || 200 * 1024 * 1024);
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: maxBytes, files: 1, fields: 5 },
+  limits: { fileSize: maxBytes, files: 1, fields: 10 },
   fileFilter(req, file, callback) {
-    const allowedMime = new Set(["video/mp4", "video/quicktime", "video/x-m4v"]);
-    const allowedExt = /\.(mp4|mov|m4v)$/i.test(file.originalname || "");
+    const allowedMime = new Set(["video/mp4", "video/quicktime", "video/x-m4v", "video/webm"]);
+    const allowedExt = /\.(mp4|mov|m4v|webm)$/i.test(file.originalname || "");
     if (!allowedMime.has(file.mimetype) && !allowedExt) {
-      return callback(new Error("Please upload an MP4, MOV, or M4V video."));
+      return callback(new Error("Please upload an MP4, MOV, M4V, or WebM video."));
     }
     callback(null, true);
   }
@@ -108,6 +109,8 @@ function requireAdmin(req, res, next) {
 function getConfiguredPage(id) {
   return pages.find((page) => String(page.id) === String(id));
 }
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function readMetaResponse(response) {
   const text = await response.text();
@@ -133,7 +136,36 @@ async function metaPost(url, options = {}) {
   return readMetaResponse(response);
 }
 
-async function publishReelToPage({ page, videoBuffer, fileSize, caption, title }) {
+// Posts a first comment to the published Reel with short retries while Meta processes the video.
+async function postCommentToVideo({ page, videoId, comment }) {
+  const delays = [5000, 10000, 15000];
+  let lastError = null;
+
+  for (const delay of delays) {
+    await sleep(delay);
+    try {
+      const commentUrl = new URL(`https://graph.facebook.com/${API_VERSION}/${videoId}/comments`);
+      commentUrl.searchParams.set("access_token", page.accessToken);
+      commentUrl.searchParams.set("message", comment);
+
+      const data = await metaPost(commentUrl);
+      return {
+        commentStatus: "posted",
+        commentId: data?.id ? String(data.id) : undefined
+      };
+    } catch (error) {
+      lastError = error;
+      console.warn(`Comment attempt failed for Page ${page.id} video ${videoId}:`, error.meta || error.message);
+    }
+  }
+
+  return {
+    commentStatus: "failed",
+    commentError: lastError?.meta?.error?.error_user_msg || lastError?.message || "Could not post comment."
+  };
+}
+
+async function publishReelToPage({ page, videoBuffer, fileSize, caption, title, comment }) {
   // Phase 1: ask Meta to create an upload session.
   const startUrl = new URL(`https://graph.facebook.com/${API_VERSION}/${page.id}/video_reels`);
   startUrl.searchParams.set("upload_phase", "start");
@@ -171,13 +203,21 @@ async function publishReelToPage({ page, videoBuffer, fileSize, caption, title }
   if (title) finishUrl.searchParams.set("title", title);
 
   const finished = await metaPost(finishUrl);
+  const videoId = String(started.video_id);
+
+  // Phase 4 (optional): post first comment on the newly published Reel.
+  let commentResult = { commentStatus: "skipped" };
+  if (comment) {
+    commentResult = await postCommentToVideo({ page, videoId, comment });
+  }
 
   return {
     pageId: String(page.id),
     pageName: page.name,
-    videoId: String(started.video_id),
+    videoId,
     accepted: finished.success !== false,
-    metaResponse: finished
+    metaResponse: finished,
+    ...commentResult
   };
 }
 
@@ -195,7 +235,8 @@ app.get("/api/health", (req, res) => {
     service: "Facebook Multi-Page Reels Publisher",
     database: false,
     configuredPages: pages.length,
-    apiVersion: API_VERSION
+    apiVersion: API_VERSION,
+    commentsSupported: true
   });
 });
 
@@ -227,6 +268,7 @@ app.post("/api/reels/publish", requireAdmin, upload.single("video"), async (req,
 
   const caption = String(req.body.caption || "").trim().slice(0, 2200);
   const title = String(req.body.title || "").trim().slice(0, 255);
+  const comment = String(req.body.comment || "").trim().slice(0, 2200);
   const results = [];
 
   for (const page of selectedPages) {
@@ -236,7 +278,8 @@ app.post("/api/reels/publish", requireAdmin, upload.single("video"), async (req,
         videoBuffer: req.file.buffer,
         fileSize: req.file.size,
         caption,
-        title
+        title,
+        comment
       });
       results.push({ ...result, status: "accepted" });
     } catch (error) {
@@ -271,3 +314,4 @@ app.use((error, req, res, next) => {
 app.listen(PORT, () => {
   console.log(`Multi-Page Reels API listening on port ${PORT}; configured Pages: ${pages.length}`);
 });
+```
