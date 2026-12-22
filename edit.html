@@ -47,7 +47,7 @@ a{color:var(--act)}
 .clip-card{border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:6px;background:var(--bg)}
 .clip-card.active{outline:2px solid var(--act)}
 .clip-head{display:flex;justify-content:space-between;align-items:center;font-weight:600;font-size:13px}
-.clip-thumb{width:100%;max-width:160px;aspect-ratio:9/16;background:#000;border-radius:8px;justify-self:center;display:block;cursor:pointer}
+.clip-thumb{width:100%;max-width:150px;aspect-ratio:9/16;background:#000;border-radius:8px;justify-self:center;display:block;cursor:pointer}
 .color-row{display:grid;grid-template-columns:1fr 54px;gap:6px;align-items:center}
 .color-chip{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.25);vertical-align:middle;margin-right:4px}
 .clip-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:2px}
@@ -150,7 +150,7 @@ const $=id=>document.getElementById(id), cv=$('c'), x=cv.getContext('2d');
 const v=document.createElement('video'); v.playsInline=true;
 const music=new Audio(); music.loop=true;
 let hp, comp, file=null, customLogo=null, busy=false, ac, out, vGain, mGain;
-let asr, clips=[], activeClip=null, fileName='reel';
+let asr, clips=[], activeClip=null, fileName='reel', isRecording=false;
 let sheetSourceImg=null, cutLogos=[], cutLogoImgs=[];
 const say=t=>$('msg').textContent=t;
 const lock=on=>{busy=on; ['split','applyAll','sendToFb','speech','make','auto','play','save','video'].forEach(i=>{if($(i))$(i).disabled=on})};
@@ -175,53 +175,58 @@ function openHandoffDB(){
   });
 }
 
-async function saveBatchToBrowser(items){
+async function clearBatchDB(){
   const db=await openHandoffDB();
   const tx=db.transaction('batch','readwrite');
-  const store=tx.objectStore('batch');
-  store.clear();
-  for(const item of items) store.put(item);
+  tx.objectStore('batch').clear();
   await new Promise((res,rej)=>{tx.oncomplete=res; tx.onerror=()=>rej(tx.error)});
   db.close();
 }
 
-// Auto-cut 1 uploaded grid image into transparent square logos using edge flood fill
+async function putOneBatchItem(item){
+  const db=await openHandoffDB();
+  const tx=db.transaction('batch','readwrite');
+  tx.objectStore('batch').put(item);
+  await new Promise((res,rej)=>{tx.oncomplete=res; tx.onerror=()=>rej(tx.error)});
+  db.close();
+}
+
+// Low-RAM outer white removal via edge flood fill
 function removeOuterWhiteFromCanvas(ctx, W, H, thresh=235){
   const imgData = ctx.getImageData(0, 0, W, H);
   const d = imgData.data;
   const visited = new Uint8Array(W * H);
-  const isWhite = idx => d[idx] > thresh && d[idx+1] > thresh && d[idx+2] > thresh;
-  const queue = [];
-  const push = (x, y) => {
-    const p = y * W + x;
+  const queue = new Int32Array(W * H);
+  let head = 0, tail = 0;
+  const push = (px, py) => {
+    const p = py * W + px;
     if (visited[p]) return;
     const idx = p * 4;
-    if (isWhite(idx)) {
+    if (d[idx] > thresh && d[idx+1] > thresh && d[idx+2] > thresh) {
       visited[p] = 1;
-      queue.push(p);
+      queue[tail++] = p;
     }
   };
-  for (let x = 0; x < W; x++) { push(x, 0); push(x, H - 1); }
-  for (let y = 0; y < H; y++) { push(0, y); push(W - 1, y); }
-  let head = 0;
-  while (head < queue.length) {
+  for (let px = 0; px < W; px++) { push(px, 0); push(px, H - 1); }
+  for (let py = 0; py < H; py++) { push(0, py); push(W - 1, py); }
+  while (head < tail) {
     const p = queue[head++];
     d[p * 4 + 3] = 0;
-    const y = Math.floor(p / W), x = p % W;
-    if (x > 0) push(x - 1, y);
-    if (x < W - 1) push(x + 1, y);
-    if (y > 0) push(x, y - 1);
-    if (y < H - 1) push(x, y + 1);
+    const py = (p / W) | 0, px = p % W;
+    if (px > 0) push(px - 1, py);
+    if (px < W - 1) push(px + 1, py);
+    if (py > 0) push(px, py - 1);
+    if (py < H - 1) push(px, py + 1);
   }
   ctx.putImageData(imgData, 0, 0);
   let minX = W, minY = H, maxX = -1, maxY = -1;
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      if (d[(y * W + x) * 4 + 3] > 20) {
-        if (x < minX) minX = x;
-        if (y < minY) minY = y;
-        if (x > maxX) maxX = x;
-        if (y > maxY) maxY = y;
+  for (let py = 0; py < H; py++) {
+    for (let px = 0; px < W; px++) {
+      if (d[(py * W + px) * 4 + 3] > 20) {
+        if (px < minX) minX = px;
+        if (py < minY) minY = py;
+        if (px > maxX) maxX = px;
+        if (py > maxY) maxY = py;
       }
     }
   }
@@ -233,8 +238,17 @@ function sliceLogoSheet(){
   const cols = Math.max(1, Math.min(8, +$('sheetCols').value || 4));
   const rows = Math.max(1, Math.min(8, +$('sheetRows').value || 4));
   const trimText = $('trimText').checked;
-  const imgW = sheetSourceImg.naturalWidth, imgH = sheetSourceImg.naturalHeight;
-  const cw = imgW / cols, ch = imgH / rows;
+
+  // Downscale huge phone images to max 800px so cutting stays fast & low-memory
+  const maxDim = 800;
+  const srcW = sheetSourceImg.naturalWidth, srcH = sheetSourceImg.naturalHeight;
+  const downScale = Math.min(1, maxDim / Math.max(srcW, srcH));
+  const scaled = document.createElement('canvas');
+  scaled.width = Math.max(1, Math.round(srcW * downScale));
+  scaled.height = Math.max(1, Math.round(srcH * downScale));
+  scaled.getContext('2d').drawImage(sheetSourceImg, 0, 0, scaled.width, scaled.height);
+
+  const cw = scaled.width / cols, ch = scaled.height / rows;
   const cropH = ch * (trimText ? 0.81 : 1);
 
   cutLogos = [];
@@ -254,7 +268,7 @@ function sliceLogoSheet(){
       work.width = Math.max(1, Math.round(cw));
       work.height = Math.max(1, Math.round(cropH));
       wctx.clearRect(0, 0, work.width, work.height);
-      wctx.drawImage(sheetSourceImg, c * cw, r * ch, cw, cropH, 0, 0, work.width, work.height);
+      wctx.drawImage(scaled, c * cw, r * ch, cw, cropH, 0, 0, work.width, work.height);
       const bbox = removeOuterWhiteFromCanvas(wctx, work.width, work.height, 235);
       if (!bbox) continue;
       count++;
@@ -286,9 +300,10 @@ function sliceLogoSheet(){
   if (clips.length) {
     clips.forEach((c, i) => {
       c.logoIdx = cutLogos.length ? (i % cutLogos.length) : -1;
+      syncCardUI(c);
     });
     if (activeClip) $('curLogo').value = String(activeClip.logoIdx);
-    renderClips();
+    drawAllThumbs();
   } else if (cutLogos.length) {
     $('curLogo').value = '0';
   }
@@ -316,10 +331,7 @@ $('logoSheet').onchange = e => {
   const f = e.target.files[0];
   if (!f) return;
   const img = new Image();
-  img.onload = () => {
-    sheetSourceImg = img;
-    sliceLogoSheet();
-  };
+  img.onload = () => { sheetSourceImg = img; sliceLogoSheet(); };
   img.src = URL.createObjectURL(f);
 };
 ['sheetCols', 'sheetRows', 'trimText'].forEach(id => {
@@ -328,7 +340,7 @@ $('logoSheet').onchange = e => {
 
 $('curLogo').onchange = () => {
   const idx = +$('curLogo').value;
-  if (activeClip) { activeClip.logoIdx = idx; renderClips(); }
+  if (activeClip) { activeClip.logoIdx = idx; syncCardUI(activeClip); if (activeClip.thumb) drawThumb(activeClip.thumb, activeClip); }
   draw();
 };
 
@@ -338,6 +350,7 @@ $('video').onchange=e=>{
   $('editorTitle').textContent='Edit 1 video';
   $('caps').value=''; $('start').value=0;
   file=e.target.files[0]; if(!file)return;
+  if(v.src) URL.revokeObjectURL(v.src);
   v.src=URL.createObjectURL(file); $('cuts').value=''; $('link').hidden=true;
   v.onloadedmetadata=()=>{$('start').value=0; $('end').value=v.duration.toFixed(1); v.currentTime=0.05; say('Video loaded. Upload your logo grid if needed, then tap "Generate 15 full-video variations".')};
 };
@@ -348,28 +361,32 @@ $('logo').onchange=e=>{
   customLogo.src=URL.createObjectURL(f);
 };
 $('music').onchange=e=>{const f=e.target.files[0]; if(f) music.src=URL.createObjectURL(f)};
-v.onseeked=()=>{draw(); if(clips.length) drawAllThumbs()};
+v.onseeked=()=>{draw(); if(!isRecording && clips.length) drawAllThumbs()};
 ['look','hook','zoom','fit','bright','contrast','sat','title','color','caps','capColor'].forEach(i=>$(i).oninput=()=>{
   if(activeClip){
     if(i==='caps') activeClip.caps=$('caps').value;
     if(i==='capColor') activeClip.capColor=$('capColor').value;
+    syncCardUI(activeClip);
+    if(activeClip.thumb) drawThumb(activeClip.thumb, activeClip);
   }
   draw();
-  if(clips.length) drawAllThumbs();
-  if(activeClip && (i==='caps'||i==='capColor')) renderClips();
 });
 $('curName').oninput=()=>{
   fileName=$('curName').value;
   if(activeClip){
     activeClip.name=fileName;
     $('editorTitle').textContent='Edit 1 video: '+(fileName||'reel');
-    renderClips();
+    syncCardUI(activeClip);
   }
 };
 $('zoomSize').oninput=()=>{
   const num=+$('zoomSize').value||1;
   $('zoomVal').textContent=num.toFixed(2)+'x';
-  if(activeClip){activeClip.zoom=num; renderClips()}
+  if(activeClip){
+    activeClip.zoom=num;
+    syncCardUI(activeClip);
+    if(activeClip.thumb) drawThumb(activeClip.thumb, activeClip);
+  }
   draw();
 };
 $('allZoom').oninput=()=>{
@@ -403,12 +420,23 @@ function renderFrame(ctx,opts,isThumb){
     const small=Math.min(720/v.videoWidth,1280/v.videoHeight), big=Math.max(720/v.videoWidth,1280/v.videoHeight);
     const mode=$('fit').value;
     const look=`brightness(${$('bright').value}%) contrast(${$('contrast').value}%) saturate(${$('sat').value}%) ${opts.look}`;
-    if(mode==='blur'){ctx.filter='blur(30px) brightness(60%)'; placeOn(ctx,big)}
+    if(mode==='blur'){
+      // Skip expensive Gaussian blur on mini thumbnails to prevent Android Chrome crashes
+      if(isThumb){
+        ctx.filter='brightness(38%)';
+        placeOn(ctx,big);
+      }else{
+        ctx.filter='blur(18px) brightness(60%)';
+        placeOn(ctx,big);
+      }
+    }
     const baseZoom=+opts.zoom||1;
     const z=baseZoom*($('zoom').checked && Math.floor(v.currentTime/3)%2 ? 1.12 : 1);
     ctx.filter=look; placeOn(ctx,(mode==='fill'?big:small)*z); ctx.filter='none';
-    const shade=ctx.createRadialGradient(360,640,450,360,640,760); shade.addColorStop(0,'rgba(0,0,0,0)'); shade.addColorStop(1,'rgba(0,0,0,.35)');
-    ctx.fillStyle=shade; ctx.fillRect(0,0,720,1280);
+    if(!isThumb){
+      const shade=ctx.createRadialGradient(360,640,450,360,640,760); shade.addColorStop(0,'rgba(0,0,0,0)'); shade.addColorStop(1,'rgba(0,0,0,.35)');
+      ctx.fillStyle=shade; ctx.fillRect(0,0,720,1280);
+    }
   }
   if($('title').value) drawTextOn(ctx,$('title').value,150,56,$('color').value);
   const t=v.currentTime-(+$('start').value);
@@ -453,6 +481,19 @@ function drawThumb(thumbCv,c){
 
 function drawAllThumbs(){
   clips.forEach(c=>{if(c.thumb) drawThumb(c.thumb,c)});
+}
+
+function syncCardUI(c){
+  if(!c || !c.ui) return;
+  c.ui.card.classList.toggle('active', activeClip===c);
+  c.ui.headMeta.innerHTML=`<span class="color-chip" style="background:${c.capColor}"></span>${c.lookName} · ${Number(c.zoom).toFixed(2)}x`;
+  if(document.activeElement!==c.ui.nameInput) c.ui.nameInput.value=c.name;
+  c.ui.filterSel.value=c.lookName;
+  c.ui.logoSel.value=String(c.logoIdx??-1);
+  if(document.activeElement!==c.ui.colorInput) c.ui.colorInput.value=c.capColor;
+  if(document.activeElement!==c.ui.zoomInput) c.ui.zoomInput.value=c.zoom;
+  c.ui.zoomText.textContent=Number(c.zoom).toFixed(2)+'x';
+  if(document.activeElement!==c.ui.capInput) c.ui.capInput.value=c.caps;
 }
 
 function stripCapTimes(caps){
@@ -515,7 +556,7 @@ function makeCaptions(){
     lines.push(from.toFixed(2)+'-'+to.toFixed(2)+' '+w.slice(i,i+4).join(' '));
   }
   $('caps').value=lines.join('\n');
-  if(activeClip){activeClip.caps=$('caps').value; renderClips()}
+  if(activeClip){activeClip.caps=$('caps').value; syncCardUI(activeClip); if(activeClip.thumb) drawThumb(activeClip.thumb, activeClip)}
   draw(); say('Captions made. Preview to check the timing.');
 }
 $('make').onclick=makeCaptions;
@@ -534,7 +575,7 @@ for(const [name,css] of Object.entries(filters)){
   const b=document.createElement('button'); b.type='button'; b.textContent=name; b.setAttribute('aria-pressed',!css);
   b.onclick=()=>{
     $('look').value=css; setFilterGrid(css);
-    if(activeClip){activeClip.lookName=name; activeClip.look=css; renderClips()}
+    if(activeClip){activeClip.lookName=name; activeClip.look=css; syncCardUI(activeClip); if(activeClip.thumb) drawThumb(activeClip.thumb, activeClip)}
     draw();
   };
   $('grid').append(b);
@@ -557,7 +598,7 @@ $('speech').onclick=async()=>{
       }
     }
     $('caps').value=lines.join('\n'); $('words').value='';
-    if(activeClip){activeClip.caps=$('caps').value; renderClips()}
+    if(activeClip){activeClip.caps=$('caps').value; syncCardUI(activeClip); if(activeClip.thumb) drawThumb(activeClip.thumb, activeClip)}
     draw();
     say(lines.length?'Captions ready. Check the spelling under Manual editing.':'No speech was found.');
   }catch(e){say('Auto captions failed: '+e.message)}
@@ -593,7 +634,7 @@ function audioSetup(){
   hp=ac.createBiquadFilter(); hp.type='highpass'; comp=ac.createDynamicsCompressor();
   hp.connect(comp); comp.connect(out); comp.connect(ac.destination);
 }
-const seek=t=>new Promise(r=>{v.onseeked=()=>{v.onseeked=()=>{draw(); if(clips.length) drawAllThumbs()}; draw(); r()}; v.currentTime=t});
+const seek=t=>new Promise(r=>{v.onseeked=()=>{v.onseeked=()=>{draw(); if(!isRecording && clips.length) drawAllThumbs()}; draw(); r()}; v.currentTime=t});
 function pop(){
   const o=ac.createOscillator(), g=ac.createGain(), t=ac.currentTime, f=300+Math.random()*600;
   o.type=Math.random()<0.5?'sine':'triangle'; o.frequency.setValueAtTime(f,t); o.frequency.exponentialRampToValueAtTime(f*2,t+0.15);
@@ -616,17 +657,23 @@ async function recordCurrentToBlob(){
   const stream=cv.captureStream(30);
   out.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
   const data=[];
-  const rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:6e6});
+  // 2.5 Mbps keeps 720x1280 crisp while using much less mobile RAM
+  const rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:2500000});
   rec.ondataavailable=e=>{if(e.data && e.data.size) data.push(e.data)};
 
-  music.currentTime=0; beat=-1;
-  for(const [a,b] of parts){
-    await seek(a); await v.play(); if(music.src) await music.play();
-    rec.state==='inactive'?rec.start():rec.resume();
-    await playPart(b);
-    rec.pause(); v.pause(); music.pause();
+  isRecording=true;
+  try{
+    music.currentTime=0; beat=-1;
+    for(const [a,b] of parts){
+      await seek(a); await v.play(); if(music.src) await music.play();
+      rec.state==='inactive'?rec.start():rec.resume();
+      await playPart(b);
+      rec.pause(); v.pause(); music.pause();
+    }
+    await new Promise(r=>{rec.onstop=r; rec.stop()});
+  }finally{
+    isRecording=false;
   }
-  await new Promise(r=>{rec.onstop=r; rec.stop()});
   return { blob: new Blob(data,{type}), type };
 }
 
@@ -648,26 +695,29 @@ async function run(record){
       vGain.disconnect(); hp.frequency.value=90;
       if($('clean').checked) vGain.connect(hp); else {vGain.connect(out); vGain.connect(ac.destination)}
       music.currentTime=0; beat=-1;
+      isRecording=true;
       say('Previewing.');
-      for(const [a,b] of parts){
-        await seek(a); await v.play(); if(music.src) await music.play();
-        await playPart(b);
-        v.pause(); music.pause();
-      }
+      try{
+        for(const [a,b] of parts){
+          await seek(a); await v.play(); if(music.src) await music.play();
+          await playPart(b);
+          v.pause(); music.pause();
+        }
+      }finally{isRecording=false}
       say('Preview finished.');
     }
   }catch(e){v.pause(); music.pause(); say('Could not play or export: '+e.message+'. Try Chrome and an MP4 file.')}
   lock(false);
 }
 
-// Render all 15 unique videos and hand off to index.html via browser IndexedDB
+// Stream each rendered video straight to IndexedDB one-by-one to prevent mobile RAM crashes
 $('sendToFb').onclick = async () => {
   if(busy) return;
   if(!v.videoWidth) return say('Choose a video first.');
   if(!clips.length) return say('Generate 15 videos first.');
   lock(true);
-  const rendered = [];
   try{
+    await clearBatchDB();
     for(let i=0;i<clips.length;i++){
       const c=clips[i];
       $('sendToFb').textContent=`Rendering ${i+1} / ${clips.length} (${c.name})...`;
@@ -675,7 +725,7 @@ $('sendToFb').onclick = async () => {
       await load(c,false);
       const { blob, type } = await recordCurrentToBlob();
       const ext = type.includes('mp4') ? 'mp4' : 'webm';
-      rendered.push({
+      await putOneBatchItem({
         id: i,
         name: c.name,
         fileName: (c.name.trim() || ('reel-'+String(i+1).padStart(2,'0'))) + '.' + ext,
@@ -685,8 +735,7 @@ $('sendToFb').onclick = async () => {
         blob
       });
     }
-    say('Sending all '+rendered.length+' edited videos to Facebook Publisher...');
-    await saveBatchToBrowser(rendered);
+    say('All '+clips.length+' edited videos ready! Opening Facebook Publisher...');
     window.location.href = 'index.html?batch=1';
   }catch(e){
     v.pause(); music.pause();
@@ -706,11 +755,16 @@ function renderClips(){
 
     const head=document.createElement('div');
     head.className='clip-head';
-    head.innerHTML=`<span>#${idx+1}</span><span><span class="color-chip" style="background:${c.capColor}"></span>${c.lookName} · ${Number(c.zoom).toFixed(2)}x</span>`;
+    const headLeft=document.createElement('span');
+    headLeft.textContent=`#${idx+1}`;
+    const headMeta=document.createElement('span');
+    headMeta.innerHTML=`<span class="color-chip" style="background:${c.capColor}"></span>${c.lookName} · ${Number(c.zoom).toFixed(2)}x`;
+    head.append(headLeft, headMeta);
     card.append(head);
 
+    // Lightweight 120x213 canvas avoids mobile GPU crashes
     const thumb=document.createElement('canvas');
-    thumb.width=180; thumb.height=320;
+    thumb.width=120; thumb.height=213;
     thumb.className='clip-thumb';
     thumb.title='Tap to edit this video';
     thumb.onclick=async()=>{if(!busy) await load(c,true)};
@@ -741,7 +795,7 @@ function renderClips(){
     filterSel.onchange=()=>{
       c.lookName=filterSel.value;
       c.look=filters[c.lookName];
-      head.lastChild.innerHTML=`<span class="color-chip" style="background:${c.capColor}"></span>${c.lookName} · ${Number(c.zoom).toFixed(2)}x`;
+      syncCardUI(c);
       drawThumb(thumb,c);
       if(activeClip===c){$('look').value=c.look; setFilterGrid(c.look); draw()}
     };
@@ -779,7 +833,7 @@ function renderClips(){
     colorInput.value=c.capColor;
     colorInput.oninput=()=>{
       c.capColor=colorInput.value;
-      head.lastChild.innerHTML=`<span class="color-chip" style="background:${c.capColor}"></span>${c.lookName} · ${Number(c.zoom).toFixed(2)}x`;
+      syncCardUI(c);
       drawThumb(thumb,c);
       if(activeClip===c){$('capColor').value=c.capColor; draw()}
     };
@@ -789,16 +843,18 @@ function renderClips(){
     const zoomLabel=document.createElement('label');
     const zoomRow=document.createElement('span');
     zoomRow.className='row-label';
-    zoomRow.innerHTML=`<span>Zoom size</span><strong>${Number(c.zoom).toFixed(2)}x</strong>`;
+    const zoomTitle=document.createElement('span');
+    zoomTitle.textContent='Zoom size';
+    const zoomText=document.createElement('strong');
+    zoomText.textContent=Number(c.zoom).toFixed(2)+'x';
+    zoomRow.append(zoomTitle, zoomText);
     const zoomInput=document.createElement('input');
     zoomInput.type='range'; zoomInput.min=1; zoomInput.max=2.5; zoomInput.step=0.02; zoomInput.value=c.zoom;
     zoomInput.oninput=()=>{
       c.zoom=+zoomInput.value;
-      const zText=c.zoom.toFixed(2)+'x';
-      zoomRow.lastChild.textContent=zText;
-      head.lastChild.innerHTML=`<span class="color-chip" style="background:${c.capColor}"></span>${c.lookName} · ${zText}`;
+      syncCardUI(c);
       drawThumb(thumb,c);
-      if(activeClip===c){$('zoomSize').value=c.zoom; $('zoomVal').textContent=zText; draw()}
+      if(activeClip===c){$('zoomSize').value=c.zoom; $('zoomVal').textContent=Number(c.zoom).toFixed(2)+'x'; draw()}
     };
     zoomLabel.append(zoomRow,zoomInput);
     card.append(zoomLabel);
@@ -821,16 +877,14 @@ function renderClips(){
     actions.className='clip-actions';
     const editBtn=document.createElement('button');
     editBtn.type='button'; editBtn.className='secondary'; editBtn.textContent='Edit';
-    editBtn.onclick=async()=>{
-      if(busy) return;
-      await load(c,true);
-    };
+    editBtn.onclick=async()=>{if(!busy) await load(c,true)};
     const exportBtn=document.createElement('button');
     exportBtn.type='button'; exportBtn.textContent='Export';
     exportBtn.onclick=async()=>{if(busy) return; await load(c,false); await run(true)};
     actions.append(editBtn,exportBtn);
     card.append(actions);
 
+    c.ui={card, headMeta, nameInput, filterSel, logoSel, colorInput, zoomInput, zoomText, capInput};
     $('clips').append(card);
   });
 }
@@ -848,13 +902,14 @@ $('applyAll').onclick=()=>{
       }else if(singleCaps){
         c.caps=singleCaps;
       }
+      syncCardUI(c);
+      if(c.thumb) drawThumb(c.thumb, c);
     });
     if(activeClip){
       $('zoomSize').value=activeClip.zoom;
       $('zoomVal').textContent=Number(activeClip.zoom).toFixed(2)+'x';
       $('caps').value=activeClip.caps;
     }
-    renderClips();
     $('clipsSection').hidden=false;
     $('clipsSection').scrollIntoView({behavior:'smooth',block:'start'});
     say(parsed.isNumbered
@@ -894,7 +949,8 @@ $('split').onclick=async()=>{
       caps:capText,
       capColor:captionColors[i%captionColors.length],
       logoIdx:cutLogos.length ? (i%cutLogos.length) : -1,
-      thumb:null
+      thumb:null,
+      ui:null
     };
   });
   activeClip=clips[0];
@@ -922,7 +978,7 @@ async function load(c,scrollToEditor){
   $('editorTitle').textContent='Edit 1 video: '+(c.name||'reel');
   $('backToList').hidden=clips.length===0;
   setFilterGrid(c.look);
-  renderClips();
+  clips.forEach(item=>item.ui && item.ui.card.classList.toggle('active', item===c));
   await seek(0.05);
   const logoName = (c.logoIdx>=0 && cutLogos[c.logoIdx]) ? cutLogos[c.logoIdx].name : 'No logo';
   say('Editing '+c.name+' ('+c.lookName+', '+Number(c.zoom).toFixed(2)+'x, '+logoName+').');
