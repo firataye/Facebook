@@ -1,0 +1,938 @@
+```html
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reel editor Pro</title>
+<style>
+:root{--bg:#eef1f6;--ink:#14213d;--panel:#fff;--act:#1d4ed8;--line:#c9d2e3;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#101828;--ink:#e8edf7;--panel:#1b2538;--act:#3b6cf0;--line:#35435e;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+main{max-width:960px;margin:auto;padding:14px;display:grid;gap:14px}
+h1,h2{margin:0}
+h2{font-size:18px}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.topbar a{text-decoration:none;background:var(--panel);color:var(--ink);border:1px solid var(--line);padding:8px 14px;border-radius:8px;font-weight:600;font-size:14px}
+section{background:var(--panel);padding:14px;border-radius:12px;display:grid;gap:10px;align-content:start}
+.editor-layout{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));align-items:start}
+.preview-col{display:grid;gap:8px;justify-items:center}
+canvas#c{width:100%;max-width:210px;aspect-ratio:9/16;background:#000;border-radius:10px;display:block}
+.controls-col{display:grid;gap:10px;align-content:start}
+label{display:grid;gap:4px;font-size:14px}
+.row-label{display:flex;justify-content:space-between;align-items:center}
+.check-inline{display:flex;align-items:center;gap:8px;padding-top:18px}
+.check-inline input{width:auto}
+input,textarea,select,button{font:inherit;color:inherit;width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+input[type="color"]{padding:2px 4px;height:38px;cursor:pointer}
+button{background:var(--act);color:#fff;border:0;padding:10px 12px;cursor:pointer;font-weight:600}
+button.fb-btn{background:#1877f2;color:#fff}
+button.secondary{background:transparent;color:var(--ink);border:1px solid var(--line);padding:8px}
+button:disabled{opacity:.5;cursor:not-allowed}
+summary{cursor:pointer;padding:6px 0}
+details>label{margin-bottom:8px}
+a{color:var(--act)}
+#grid{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+#grid button{padding:7px 2px;font-size:11px;font-weight:400}
+#grid button[aria-pressed=true]{outline:3px solid var(--ink)}
+.batch-controls{display:grid;gap:8px;grid-template-columns:1fr;align-items:end}
+.batch-btns{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.logo-sheet-box{border:1px dashed var(--line);border-radius:10px;padding:10px;display:grid;gap:8px;background:var(--bg)}
+.sheet-opts{display:grid;gap:8px;grid-template-columns:90px 90px 1fr;align-items:center}
+@media (max-width:520px){.sheet-opts{grid-template-columns:1fr 1fr}.check-inline{grid-column:1/-1;padding-top:0}}
+.logo-preview{display:flex;flex-wrap:wrap;gap:6px}
+.logo-preview img{width:38px;height:38px;object-fit:contain;background:rgba(128,128,128,.12);border:1px solid var(--line);border-radius:6px;padding:2px}
+#clips{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(215px,1fr))}
+.clip-card{border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:6px;background:var(--bg)}
+.clip-card.active{outline:2px solid var(--act)}
+.clip-head{display:flex;justify-content:space-between;align-items:center;font-weight:600;font-size:13px}
+.clip-thumb{width:100%;max-width:160px;aspect-ratio:9/16;background:#000;border-radius:8px;justify-self:center;display:block;cursor:pointer}
+.color-row{display:grid;grid-template-columns:1fr 54px;gap:6px;align-items:center}
+.color-chip{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.25);vertical-align:middle;margin-right:4px}
+.clip-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:2px}
+.clip-actions button{padding:8px 6px;font-size:13px}
+.section-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.section-head button{width:auto}
+.muted{font-size:13px;opacity:.8;margin:0}
+</style>
+</head>
+<body>
+<main>
+<div class="topbar">
+  <h1>Reel editor Pro</h1>
+  <a href="index.html">← Back to Facebook Publisher</a>
+</div>
+
+<section>
+  <label>Your video<input type="file" id="video" accept="video/*"></label>
+
+  <div class="logo-sheet-box">
+    <label>Logo grid image (upload 1 image with all logos — auto-cuts and places each at bottom-right)<input type="file" id="logoSheet" accept="image/*"></label>
+    <div class="sheet-opts">
+      <label>Columns<input type="number" id="sheetCols" value="4" min="1" max="8"></label>
+      <label>Rows<input type="number" id="sheetRows" value="4" min="1" max="8"></label>
+      <label class="check-inline"><input type="checkbox" id="trimText" checked><span>Remove text under icons</span></label>
+    </div>
+    <div id="logoPreview" class="logo-preview"></div>
+  </div>
+
+  <div class="batch-controls">
+    <label><span class="row-label"><span>Starting zoom size (+0.10x step per video)</span><strong id="allZoomVal">1.00x</strong></span><input type="range" id="allZoom" min="1" max="2.5" step="0.05" value="1"></label>
+    <label>Captions for all 15 (paste a numbered list 1. ... to 15. ... or one caption for all)<textarea id="allCaps" rows="5" placeholder="1. First video caption&#10;2. Second video caption&#10;...&#10;15. Fifteenth video caption"></textarea></label>
+  </div>
+  <div class="batch-btns">
+    <button id="applyAll" class="secondary" type="button">Apply captions &amp; +0.1 zoom to all 15</button>
+    <button id="split" type="button">Generate 15 full-video variations</button>
+  </div>
+  <p id="msg" role="status" class="muted">Choose a video to begin. Upload a logo grid image to auto-cut different logos for all 15 videos.</p>
+</section>
+
+<section id="editorSection">
+  <div class="section-head">
+    <h2 id="editorTitle">Edit 1 video</h2>
+    <button id="backToList" class="secondary" type="button" hidden>See all 15 videos</button>
+  </div>
+  <div class="editor-layout">
+    <div class="preview-col">
+      <canvas id="c" width="720" height="1280"></canvas>
+      <button id="play" type="button">Preview</button>
+      <button id="save" type="button">Export and save</button>
+      <a id="link" hidden>Save the Reel to your device</a>
+    </div>
+    <div class="controls-col">
+      <label>File name<input type="text" id="curName" value="reel" placeholder="reel-01"></label>
+      <input type="hidden" id="look"><span>Filters</span><div id="grid"></div>
+      <label>Logo (bottom-right corner)<select id="curLogo"><option value="-1">None</option></select></label>
+      <label><span class="row-label"><span>Zoom size</span><strong id="zoomVal">1.00x</strong></span><input type="range" id="zoomSize" min="1" max="2.5" step="0.02" value="1"></label>
+      <label>Caption color<input type="color" id="capColor" value="#ffffff"></label>
+      <label>Speech language<select id="lang"><option value="amharic">Amharic</option><option value="english">English</option><option value="arabic">Arabic</option><option value="tagalog">Tagalog</option></select></label>
+      <button id="speech" type="button">Auto captions from speech</button>
+      <label>Your words for captions<textarea id="words" rows="2" placeholder="Type what you want to say"></textarea></label>
+      <button id="make" type="button">Generate captions</button>
+      <button id="auto" type="button">Auto edit (cut silence, improve color)</button>
+      <details><summary>Manual editing</summary>
+        <label>Start (seconds)<input type="number" id="start" value="0" min="0" step="0.1"></label>
+        <label>End (seconds)<input type="number" id="end" value="0" min="0" step="0.1"></label>
+        <label>Remove parts, one per line: from-to<textarea id="cuts" rows="3" placeholder="5-8"></textarea></label>
+        <label>Screen fit<select id="fit"><option value="blur">Blurred background</option><option value="fill">Fill screen</option><option value="bars">Black bars</option></select></label>
+        <label>Brightness<input type="range" id="bright" min="50" max="150" value="100"></label>
+        <label>Contrast<input type="range" id="contrast" min="50" max="150" value="100"></label>
+        <label>Color strength<input type="range" id="sat" min="0" max="200" value="100"></label>
+        <label>Original sound volume<input type="range" id="vol" min="0" max="100" value="100"></label>
+        <label>Music volume<input type="range" id="mvol" min="0" max="100" value="40"></label>
+        <label>Title<input id="title" placeholder="Text at the top"></label>
+        <label>Opening hook (first 3 seconds)<input id="hook" placeholder="Wait for the end"></label>
+        <label><span>Punch-in zooms</span><input type="checkbox" id="zoom"></label>
+        <label><span>Clearer speech</span><input type="checkbox" id="clean"></label>
+        <label><span>Remove original sound (music and voice)</span><input type="checkbox" id="mute"></label>
+        <label><span>Random sound effects</span><input type="checkbox" id="sfx"></label>
+        <label>Title color<input type="color" id="color" value="#ffffff"></label>
+        <label>Captions: from-to text (times counted from Start)<textarea id="caps" rows="3" placeholder="0-3 Hello everyone"></textarea></label>
+        <label>Custom single logo override (optional)<input type="file" id="logo" accept="image/*"></label>
+        <label>Music you have rights to<input type="file" id="music" accept="audio/*"></label>
+      </details>
+    </div>
+  </div>
+</section>
+
+<section id="clipsSection" hidden>
+  <div class="section-head">
+    <h2>All 15 generated videos (full video, no cuts)</h2>
+    <span id="clipCount" class="muted">15 videos</span>
+  </div>
+  <button id="sendToFb" class="fb-btn" type="button">Send all 15 videos to Facebook Publisher (index.html)</button>
+  <div id="clips"></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id), cv=$('c'), x=cv.getContext('2d');
+const v=document.createElement('video'); v.playsInline=true;
+const music=new Audio(); music.loop=true;
+let hp, comp, file=null, customLogo=null, busy=false, ac, out, vGain, mGain;
+let asr, clips=[], activeClip=null, fileName='reel';
+let sheetSourceImg=null, cutLogos=[], cutLogoImgs=[];
+const say=t=>$('msg').textContent=t;
+const lock=on=>{busy=on; ['split','applyAll','sendToFb','speech','make','auto','play','save','video'].forEach(i=>{if($(i))$(i).disabled=on})};
+
+const captionColors=[
+  '#ffffff','#ffe600','#00e5ff','#ff6b6b','#7cff6b',
+  '#ffb703','#ff80ed','#a8ff3e','#ffd166','#72efdd',
+  '#ff9f1c','#c77dff','#90e0ef','#f72585','#d9ed92'
+];
+
+// Temporary browser-only IndexedDB handoff to index.html (no server database)
+function openHandoffDB(){
+  return new Promise((resolve, reject)=>{
+    const req=indexedDB.open('reels_handoff_db',1);
+    req.onupgradeneeded=()=>{
+      if(!req.result.objectStoreNames.contains('batch')){
+        req.result.createObjectStore('batch',{keyPath:'id'});
+      }
+    };
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error);
+  });
+}
+
+async function saveBatchToBrowser(items){
+  const db=await openHandoffDB();
+  const tx=db.transaction('batch','readwrite');
+  const store=tx.objectStore('batch');
+  store.clear();
+  for(const item of items) store.put(item);
+  await new Promise((res,rej)=>{tx.oncomplete=res; tx.onerror=()=>rej(tx.error)});
+  db.close();
+}
+
+// Auto-cut 1 uploaded grid image into transparent square logos using edge flood fill
+function removeOuterWhiteFromCanvas(ctx, W, H, thresh=235){
+  const imgData = ctx.getImageData(0, 0, W, H);
+  const d = imgData.data;
+  const visited = new Uint8Array(W * H);
+  const isWhite = idx => d[idx] > thresh && d[idx+1] > thresh && d[idx+2] > thresh;
+  const queue = [];
+  const push = (x, y) => {
+    const p = y * W + x;
+    if (visited[p]) return;
+    const idx = p * 4;
+    if (isWhite(idx)) {
+      visited[p] = 1;
+      queue.push(p);
+    }
+  };
+  for (let x = 0; x < W; x++) { push(x, 0); push(x, H - 1); }
+  for (let y = 0; y < H; y++) { push(0, y); push(W - 1, y); }
+  let head = 0;
+  while (head < queue.length) {
+    const p = queue[head++];
+    d[p * 4 + 3] = 0;
+    const y = Math.floor(p / W), x = p % W;
+    if (x > 0) push(x - 1, y);
+    if (x < W - 1) push(x + 1, y);
+    if (y > 0) push(x, y - 1);
+    if (y < H - 1) push(x, y + 1);
+  }
+  ctx.putImageData(imgData, 0, 0);
+  let minX = W, minY = H, maxX = -1, maxY = -1;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (d[(y * W + x) * 4 + 3] > 20) {
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  return maxX >= minX ? { minX, minY, maxX, maxY } : null;
+}
+
+function sliceLogoSheet(){
+  if (!sheetSourceImg) return;
+  const cols = Math.max(1, Math.min(8, +$('sheetCols').value || 4));
+  const rows = Math.max(1, Math.min(8, +$('sheetRows').value || 4));
+  const trimText = $('trimText').checked;
+  const imgW = sheetSourceImg.naturalWidth, imgH = sheetSourceImg.naturalHeight;
+  const cw = imgW / cols, ch = imgH / rows;
+  const cropH = ch * (trimText ? 0.81 : 1);
+
+  cutLogos = [];
+  cutLogoImgs = [];
+  const previewEl = $('logoPreview');
+  previewEl.textContent = '';
+
+  const work = document.createElement('canvas');
+  const wctx = work.getContext('2d');
+  const outCv = document.createElement('canvas');
+  outCv.width = 128; outCv.height = 128;
+  const octx = outCv.getContext('2d');
+
+  let count = 0;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      work.width = Math.max(1, Math.round(cw));
+      work.height = Math.max(1, Math.round(cropH));
+      wctx.clearRect(0, 0, work.width, work.height);
+      wctx.drawImage(sheetSourceImg, c * cw, r * ch, cw, cropH, 0, 0, work.width, work.height);
+      const bbox = removeOuterWhiteFromCanvas(wctx, work.width, work.height, 235);
+      if (!bbox) continue;
+      count++;
+      const pad = 4;
+      const sx = Math.max(0, bbox.minX - pad);
+      const sy = Math.max(0, bbox.minY - pad);
+      const sw = Math.min(work.width - sx, (bbox.maxX - bbox.minX + 1) + pad * 2);
+      const sh = Math.min(work.height - sy, (bbox.maxY - bbox.minY + 1) + pad * 2);
+      const scale = Math.min(124 / sw, 124 / sh);
+      const dw = sw * scale, dh = sh * scale;
+      octx.clearRect(0, 0, 128, 128);
+      octx.drawImage(work, sx, sy, sw, sh, (128 - dw) / 2, (128 - dh) / 2, dw, dh);
+      const dataUrl = outCv.toDataURL('image/png');
+      const idx = cutLogos.length;
+      cutLogos.push({ name: 'Logo ' + (idx + 1), src: dataUrl });
+      const im = new Image();
+      im.onload = () => { draw(); if (clips.length) drawAllThumbs(); };
+      im.src = dataUrl;
+      cutLogoImgs.push(im);
+
+      const pImg = document.createElement('img');
+      pImg.src = dataUrl;
+      pImg.title = 'Logo ' + (idx + 1);
+      previewEl.append(pImg);
+    }
+  }
+
+  refreshLogoSelect();
+  if (clips.length) {
+    clips.forEach((c, i) => {
+      c.logoIdx = cutLogos.length ? (i % cutLogos.length) : -1;
+    });
+    if (activeClip) $('curLogo').value = String(activeClip.logoIdx);
+    renderClips();
+  } else if (cutLogos.length) {
+    $('curLogo').value = '0';
+  }
+  draw();
+  say(`Auto-cut ${count} logos from your image (${cols}×${rows}). Placed at bottom-right corner.`);
+}
+
+function refreshLogoSelect(){
+  const sel = $('curLogo');
+  const prev = sel.value;
+  sel.textContent = '';
+  const noneOpt = document.createElement('option');
+  noneOpt.value = '-1'; noneOpt.textContent = 'None';
+  sel.append(noneOpt);
+  cutLogos.forEach((l, i) => {
+    const opt = document.createElement('option');
+    opt.value = String(i); opt.textContent = l.name;
+    sel.append(opt);
+  });
+  if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+  else sel.value = cutLogos.length ? '0' : '-1';
+}
+
+$('logoSheet').onchange = e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const img = new Image();
+  img.onload = () => {
+    sheetSourceImg = img;
+    sliceLogoSheet();
+  };
+  img.src = URL.createObjectURL(f);
+};
+['sheetCols', 'sheetRows', 'trimText'].forEach(id => {
+  $(id).onchange = () => { if (sheetSourceImg) sliceLogoSheet(); };
+});
+
+$('curLogo').onchange = () => {
+  const idx = +$('curLogo').value;
+  if (activeClip) { activeClip.logoIdx = idx; renderClips(); }
+  draw();
+};
+
+$('video').onchange=e=>{
+  clips=[]; activeClip=null; fileName='reel'; $('curName').value='reel';
+  $('clips').textContent=''; $('clipsSection').hidden=true; $('backToList').hidden=true;
+  $('editorTitle').textContent='Edit 1 video';
+  $('caps').value=''; $('start').value=0;
+  file=e.target.files[0]; if(!file)return;
+  v.src=URL.createObjectURL(file); $('cuts').value=''; $('link').hidden=true;
+  v.onloadedmetadata=()=>{$('start').value=0; $('end').value=v.duration.toFixed(1); v.currentTime=0.05; say('Video loaded. Upload your logo grid if needed, then tap "Generate 15 full-video variations".')};
+};
+$('logo').onchange=e=>{
+  const f=e.target.files[0]; if(!f)return;
+  customLogo=new Image();
+  customLogo.onload=()=>{draw(); if(clips.length) drawAllThumbs()};
+  customLogo.src=URL.createObjectURL(f);
+};
+$('music').onchange=e=>{const f=e.target.files[0]; if(f) music.src=URL.createObjectURL(f)};
+v.onseeked=()=>{draw(); if(clips.length) drawAllThumbs()};
+['look','hook','zoom','fit','bright','contrast','sat','title','color','caps','capColor'].forEach(i=>$(i).oninput=()=>{
+  if(activeClip){
+    if(i==='caps') activeClip.caps=$('caps').value;
+    if(i==='capColor') activeClip.capColor=$('capColor').value;
+  }
+  draw();
+  if(clips.length) drawAllThumbs();
+  if(activeClip && (i==='caps'||i==='capColor')) renderClips();
+});
+$('curName').oninput=()=>{
+  fileName=$('curName').value;
+  if(activeClip){
+    activeClip.name=fileName;
+    $('editorTitle').textContent='Edit 1 video: '+(fileName||'reel');
+    renderClips();
+  }
+};
+$('zoomSize').oninput=()=>{
+  const num=+$('zoomSize').value||1;
+  $('zoomVal').textContent=num.toFixed(2)+'x';
+  if(activeClip){activeClip.zoom=num; renderClips()}
+  draw();
+};
+$('allZoom').oninput=()=>{
+  $('allZoomVal').textContent=(+$('allZoom').value||1).toFixed(2)+'x';
+};
+$('backToList').onclick=()=>{
+  $('clipsSection').hidden=false;
+  $('clipsSection').scrollIntoView({behavior:'smooth',block:'start'});
+};
+
+function drawTextOn(ctx,t,y,size,color){
+  ctx.font=`bold ${size}px system-ui,sans-serif`; ctx.textAlign='center';
+  ctx.lineWidth=8; ctx.lineJoin='round'; ctx.strokeStyle='#000'; ctx.fillStyle=color;
+  const lines=[]; let l='';
+  for(const w of t.split(' ')){const n=l?l+' '+w:w; if(ctx.measureText(n).width>640&&l){lines.push(l); l=w}else l=n}
+  lines.push(l);
+  lines.forEach((s,i)=>{ctx.strokeText(s,360,y+i*size*1.2,660); ctx.fillText(s,360,y+i*size*1.2,660)});
+}
+function placeOn(ctx,scale){const w=v.videoWidth*scale, h=v.videoHeight*scale; ctx.drawImage(v,(720-w)/2,(1280-h)/2,w,h)}
+
+function getLogoImg(logoIdx){
+  if(customLogo && customLogo.complete && customLogo.naturalWidth) return customLogo;
+  if(logoIdx>=0 && cutLogoImgs[logoIdx] && cutLogoImgs[logoIdx].complete && cutLogoImgs[logoIdx].naturalWidth) return cutLogoImgs[logoIdx];
+  return null;
+}
+
+function renderFrame(ctx,opts,isThumb){
+  ctx.save();
+  ctx.filter='none'; ctx.fillStyle='#000'; ctx.fillRect(0,0,720,1280);
+  if(v.videoWidth){
+    const small=Math.min(720/v.videoWidth,1280/v.videoHeight), big=Math.max(720/v.videoWidth,1280/v.videoHeight);
+    const mode=$('fit').value;
+    const look=`brightness(${$('bright').value}%) contrast(${$('contrast').value}%) saturate(${$('sat').value}%) ${opts.look}`;
+    if(mode==='blur'){ctx.filter='blur(30px) brightness(60%)'; placeOn(ctx,big)}
+    const baseZoom=+opts.zoom||1;
+    const z=baseZoom*($('zoom').checked && Math.floor(v.currentTime/3)%2 ? 1.12 : 1);
+    ctx.filter=look; placeOn(ctx,(mode==='fill'?big:small)*z); ctx.filter='none';
+    const shade=ctx.createRadialGradient(360,640,450,360,640,760); shade.addColorStop(0,'rgba(0,0,0,0)'); shade.addColorStop(1,'rgba(0,0,0,.35)');
+    ctx.fillStyle=shade; ctx.fillRect(0,0,720,1280);
+  }
+  if($('title').value) drawTextOn(ctx,$('title').value,150,56,$('color').value);
+  const t=v.currentTime-(+$('start').value);
+  if($('hook').value&&t>=0&&t<3) drawTextOn(ctx,$('hook').value,560,76,'#ffe600');
+  let capDrawn=false, firstCap='';
+  for(const line of (opts.caps||'').split('\n')){
+    const m=line.match(/^\s*([\d.]+)\s*-\s*([\d.]+)\s+(.+)/);
+    if(m){
+      if(!firstCap) firstCap=m[3];
+      if(t>=+m[1]&&t<+m[2]){drawTextOn(ctx,m[3],980,48,opts.capColor||'#ffffff'); capDrawn=true}
+    }
+  }
+  if(isThumb && !capDrawn){
+    drawTextOn(ctx,firstCap||'Caption preview',980,50,opts.capColor||'#ffffff');
+  }
+  const lImg = getLogoImg(opts.logoIdx);
+  if(lImg){
+    const lw=110;
+    const lh=lw*lImg.naturalHeight/lImg.naturalWidth;
+    ctx.drawImage(lImg,720-lw-24,1280-lh-24,lw,lh);
+  }
+  ctx.restore();
+}
+
+function draw(){
+  renderFrame(x,{
+    look:$('look').value,
+    zoom:+$('zoomSize').value||1,
+    caps:$('caps').value,
+    capColor:$('capColor').value||'#ffffff',
+    logoIdx:+$('curLogo').value
+  },false);
+}
+
+function drawThumb(thumbCv,c){
+  const tctx=thumbCv.getContext('2d');
+  tctx.save();
+  tctx.setTransform(thumbCv.width/720,0,0,thumbCv.height/1280,0,0);
+  renderFrame(tctx,c,true);
+  tctx.restore();
+}
+
+function drawAllThumbs(){
+  clips.forEach(c=>{if(c.thumb) drawThumb(c.thumb,c)});
+}
+
+function stripCapTimes(caps){
+  return (caps||'').split('\n')
+    .map(l=>l.replace(/^\s*[\d.]+\s*-\s*[\d.]+\s+/,'').trim())
+    .filter(Boolean)
+    .join(' ');
+}
+
+function formatCapsForFullVideo(raw, fullLine){
+  const txt=(raw||'').trim();
+  if(!txt) return '';
+  const hasTimes=txt.split('\n').some(l=>/^\s*[\d.]+\s*-\s*[\d.]+\s+/.test(l));
+  if(hasTimes) return txt;
+  const total=v.duration||10;
+  if(fullLine) return '0.00-'+total.toFixed(2)+' '+txt;
+  const w=txt.split(/\s+/).filter(Boolean);
+  const lines=[];
+  for(let i=0;i<w.length;i+=4){
+    const from=total*i/w.length, to=total*Math.min(i+4,w.length)/w.length;
+    lines.push(from.toFixed(2)+'-'+to.toFixed(2)+' '+w.slice(i,i+4).join(' '));
+  }
+  return lines.join('\n');
+}
+
+function parseNumberedCaptions(raw){
+  const map={};
+  let count=0;
+  for(const line of (raw||'').split('\n')){
+    const m=line.match(/^\s*(\d+)[.)\]:\-]\s+(.+)/);
+    if(m){
+      const n=+m[1];
+      if(n>=1 && n<=15){
+        map[n-1]=formatCapsForFullVideo(m[2].trim(),true);
+        count++;
+      }
+    }
+  }
+  return count>0 ? {isNumbered:true, map, count} : {isNumbered:false, map:{}, count:0};
+}
+
+function keepParts(){
+  let parts=[[+$('start').value, Math.min(+$('end').value,v.duration)]];
+  for(const line of $('cuts').value.split('\n')){
+    const m=line.match(/([\d.]+)\s*-\s*([\d.]+)/); if(!m)continue;
+    const a=+m[1], b=+m[2];
+    parts=parts.flatMap(([s,e])=>[[s,Math.min(e,a)],[Math.max(s,b),e]]);
+  }
+  return parts.filter(([s,e])=>e-s>0.1);
+}
+function makeCaptions(){
+  const w=$('words').value.trim().split(/\s+/).filter(Boolean);
+  if(!w.length) return say('Type some words first.');
+  if(!v.videoWidth) return say('Choose a video first.');
+  const parts=keepParts(), total=parts.reduce((n,[a,b])=>n+b-a,0);
+  const source=t=>{for(const [a,b] of parts){if(t<=b-a) return a+t; t-=b-a} return parts.at(-1)[1]};
+  const lines=[], start=+$('start').value;
+  for(let i=0;i<w.length;i+=4){
+    const from=source(total*i/w.length)-start, to=source(total*Math.min(i+4,w.length)/w.length)-start;
+    lines.push(from.toFixed(2)+'-'+to.toFixed(2)+' '+w.slice(i,i+4).join(' '));
+  }
+  $('caps').value=lines.join('\n');
+  if(activeClip){activeClip.caps=$('caps').value; renderClips()}
+  draw(); say('Captions made. Preview to check the timing.');
+}
+$('make').onclick=makeCaptions;
+
+const filters={Natural:'',Vivid:'saturate(150%) contrast(108%)',Warm:'sepia(25%) saturate(130%)',Cool:'hue-rotate(10deg) saturate(90%)',Cinema:'sepia(20%) contrast(120%) brightness(92%)',
+Vintage:'sepia(55%) contrast(90%)',Mono:'grayscale(100%)',Noir:'grayscale(100%) contrast(150%) brightness(90%)',Silver:'grayscale(100%) brightness(115%)',Sepia:'sepia(100%)',
+Bright:'brightness(118%)',Moody:'brightness(82%) contrast(125%)',Soft:'contrast(85%) brightness(110%)',Pop:'saturate(180%) contrast(115%)',Fade:'contrast(80%) saturate(75%)',
+Sunset:'sepia(40%) saturate(160%) hue-rotate(-10deg)',Ocean:'sepia(20%) hue-rotate(160deg) saturate(70%)',Forest:'sepia(30%) hue-rotate(50deg)',Rose:'sepia(30%) hue-rotate(-40deg) saturate(130%)',Crisp:'contrast(130%) saturate(115%)'};
+const filterKeys=Object.keys(filters);
+
+function setFilterGrid(css){
+  [...$('grid').children].forEach((b,i)=>b.setAttribute('aria-pressed',Object.values(filters)[i]===css));
+}
+
+for(const [name,css] of Object.entries(filters)){
+  const b=document.createElement('button'); b.type='button'; b.textContent=name; b.setAttribute('aria-pressed',!css);
+  b.onclick=()=>{
+    $('look').value=css; setFilterGrid(css);
+    if(activeClip){activeClip.lookName=name; activeClip.look=css; renderClips()}
+    draw();
+  };
+  $('grid').append(b);
+}
+
+$('speech').onclick=async()=>{
+  if(!v.videoWidth) return say('Choose a video first.');
+  lock(true); say('Loading the speech model. The first time needs internet and can take several minutes.');
+  try{
+    if(!asr){const {pipeline}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1'); asr=await pipeline('automatic-speech-recognition','onnx-community/whisper-base',{dtype:'q8'})}
+    say('Listening to the video.');
+    const ctx=new AudioContext({sampleRate:16000}), buf=await ctx.decodeAudioData(await file.arrayBuffer()); ctx.close();
+    const res=await asr(buf.getChannelData(0),{language:$('lang').value,task:'transcribe',return_timestamps:true,chunk_length_s:30,stride_length_s:5});
+    const start=+$('start').value, lines=[];
+    for(const c of res.chunks){
+      const w=c.text.trim().split(/\s+/).filter(Boolean), a=c.timestamp[0], b=c.timestamp[1]??v.duration;
+      for(let i=0;i<w.length;i+=4){
+        const from=a+(b-a)*i/w.length-start, to=a+(b-a)*Math.min(i+4,w.length)/w.length-start;
+        if(to>0) lines.push(Math.max(0,from).toFixed(2)+'-'+to.toFixed(2)+' '+w.slice(i,i+4).join(' '));
+      }
+    }
+    $('caps').value=lines.join('\n'); $('words').value='';
+    if(activeClip){activeClip.caps=$('caps').value; renderClips()}
+    draw();
+    say(lines.length?'Captions ready. Check the spelling under Manual editing.':'No speech was found.');
+  }catch(e){say('Auto captions failed: '+e.message)}
+  lock(false);
+};
+
+$('auto').onclick=async()=>{
+  if(!v.videoWidth) return say('Choose a video first.');
+  lock(true); say('Analyzing sound.');
+  $('bright').value=105; $('contrast').value=110; $('sat').value=115; $('fit').value='blur'; $('zoom').checked=true; $('clean').checked=true;
+  try{
+    const ctx=new AudioContext(), buf=await ctx.decodeAudioData(await file.arrayBuffer());
+    ctx.close();
+    const d=buf.getChannelData(0), step=Math.floor(buf.sampleRate/10), level=[];
+    for(let i=0;i<d.length;i+=step){let s=0; const part=d.subarray(i,i+step); for(const n of part)s+=n*n; level.push(Math.sqrt(s/part.length))}
+    const limit=Math.max(...level)*0.08, cuts=[]; let from=null;
+    [...level,1].forEach((l,i)=>{
+      if(l<limit){if(from===null)from=i}
+      else if(from!==null){if(i-from>=8)cuts.push(((from+2)/10).toFixed(1)+'-'+((i-2)/10).toFixed(1)); from=null}
+    });
+    $('cuts').value=cuts.join('\n');
+    say(`Auto edit ready: ${cuts.length} silent parts removed. Tap Preview.`);
+  }catch(e){say('Color improved, but the sound could not be analyzed.')}
+  draw(); if(clips.length) drawAllThumbs(); lock(false);
+  if($('words').value.trim()) makeCaptions();
+};
+
+function audioSetup(){
+  if(ac){ac.resume(); return}
+  ac=new AudioContext(); out=ac.createMediaStreamDestination();
+  [vGain,mGain]=[v,music].map(el=>{const g=ac.createGain(); ac.createMediaElementSource(el).connect(g);
+    g.connect(out); g.connect(ac.destination); return g});
+  hp=ac.createBiquadFilter(); hp.type='highpass'; comp=ac.createDynamicsCompressor();
+  hp.connect(comp); comp.connect(out); comp.connect(ac.destination);
+}
+const seek=t=>new Promise(r=>{v.onseeked=()=>{v.onseeked=()=>{draw(); if(clips.length) drawAllThumbs()}; draw(); r()}; v.currentTime=t});
+function pop(){
+  const o=ac.createOscillator(), g=ac.createGain(), t=ac.currentTime, f=300+Math.random()*600;
+  o.type=Math.random()<0.5?'sine':'triangle'; o.frequency.setValueAtTime(f,t); o.frequency.exponentialRampToValueAtTime(f*2,t+0.15);
+  g.gain.setValueAtTime(0.15,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.2);
+  o.connect(g); g.connect(out); g.connect(ac.destination); o.start(t); o.stop(t+0.2);
+}
+let beat=-1;
+const playPart=end=>new Promise(r=>(function loop(){draw(); const n=Math.floor(v.currentTime/3); if($('sfx').checked&&n!==beat){beat=n; pop()} if(v.currentTime<end&&!v.ended) requestAnimationFrame(loop); else r()})());
+
+async function recordCurrentToBlob(){
+  const parts=keepParts();
+  if(!parts.length) throw new Error('Nothing left to play. Check Start, End and Remove parts.');
+  audioSetup();
+  vGain.gain.value=$('mute').checked?0:$('vol').value/100;
+  mGain.gain.value=$('mvol').value/100;
+  vGain.disconnect(); hp.frequency.value=90;
+  if($('clean').checked) vGain.connect(hp); else {vGain.connect(out); vGain.connect(ac.destination)}
+
+  const type=['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+  const stream=cv.captureStream(30);
+  out.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
+  const data=[];
+  const rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:6e6});
+  rec.ondataavailable=e=>{if(e.data && e.data.size) data.push(e.data)};
+
+  music.currentTime=0; beat=-1;
+  for(const [a,b] of parts){
+    await seek(a); await v.play(); if(music.src) await music.play();
+    rec.state==='inactive'?rec.start():rec.resume();
+    await playPart(b);
+    rec.pause(); v.pause(); music.pause();
+  }
+  await new Promise(r=>{rec.onstop=r; rec.stop()});
+  return { blob: new Blob(data,{type}), type };
+}
+
+async function run(record){
+  if(busy) return;
+  if(!v.videoWidth) return say('Choose a video first.');
+  lock(true);
+  try{
+    if(record){
+      say('Exporting '+fileName+'... Keep this tab open.');
+      const { blob, type } = await recordCurrentToBlob();
+      const l=$('link'); l.href=URL.createObjectURL(blob);
+      l.download=(fileName.trim()||'reel')+'.'+(type.includes('mp4')?'mp4':'webm');
+      l.hidden=false; l.click();
+      say('Done: '+l.download+'. If the download did not start, tap the link below.');
+    }else{
+      const parts=keepParts(); if(!parts.length) return say('Nothing left to play. Check Start, End and Remove parts.');
+      audioSetup(); vGain.gain.value=$('mute').checked?0:$('vol').value/100; mGain.gain.value=$('mvol').value/100;
+      vGain.disconnect(); hp.frequency.value=90;
+      if($('clean').checked) vGain.connect(hp); else {vGain.connect(out); vGain.connect(ac.destination)}
+      music.currentTime=0; beat=-1;
+      say('Previewing.');
+      for(const [a,b] of parts){
+        await seek(a); await v.play(); if(music.src) await music.play();
+        await playPart(b);
+        v.pause(); music.pause();
+      }
+      say('Preview finished.');
+    }
+  }catch(e){v.pause(); music.pause(); say('Could not play or export: '+e.message+'. Try Chrome and an MP4 file.')}
+  lock(false);
+}
+
+// Render all 15 unique videos and hand off to index.html via browser IndexedDB
+$('sendToFb').onclick = async () => {
+  if(busy) return;
+  if(!v.videoWidth) return say('Choose a video first.');
+  if(!clips.length) return say('Generate 15 videos first.');
+  lock(true);
+  const rendered = [];
+  try{
+    for(let i=0;i<clips.length;i++){
+      const c=clips[i];
+      $('sendToFb').textContent=`Rendering ${i+1} / ${clips.length} (${c.name})...`;
+      say(`Rendering video ${i+1}/${clips.length} (${c.name})... Keep this tab open.`);
+      await load(c,false);
+      const { blob, type } = await recordCurrentToBlob();
+      const ext = type.includes('mp4') ? 'mp4' : 'webm';
+      rendered.push({
+        id: i,
+        name: c.name,
+        fileName: (c.name.trim() || ('reel-'+String(i+1).padStart(2,'0'))) + '.' + ext,
+        title: $('title').value || '',
+        caption: stripCapTimes(c.caps),
+        mimeType: type,
+        blob
+      });
+    }
+    say('Sending all '+rendered.length+' edited videos to Facebook Publisher...');
+    await saveBatchToBrowser(rendered);
+    window.location.href = 'index.html?batch=1';
+  }catch(e){
+    v.pause(); music.pause();
+    say('Batch render failed: '+e.message);
+  }finally{
+    $('sendToFb').textContent='Send all 15 videos to Facebook Publisher (index.html)';
+    lock(false);
+  }
+};
+
+function renderClips(){
+  $('clips').textContent='';
+  $('clipCount').textContent=clips.length+' videos';
+  clips.forEach((c,idx)=>{
+    const card=document.createElement('div');
+    card.className='clip-card'+(activeClip===c?' active':'');
+
+    const head=document.createElement('div');
+    head.className='clip-head';
+    head.innerHTML=`<span>#${idx+1}</span><span><span class="color-chip" style="background:${c.capColor}"></span>${c.lookName} · ${Number(c.zoom).toFixed(2)}x</span>`;
+    card.append(head);
+
+    const thumb=document.createElement('canvas');
+    thumb.width=180; thumb.height=320;
+    thumb.className='clip-thumb';
+    thumb.title='Tap to edit this video';
+    thumb.onclick=async()=>{if(!busy) await load(c,true)};
+    c.thumb=thumb;
+    drawThumb(thumb,c);
+    card.append(thumb);
+
+    const nameLabel=document.createElement('label');
+    nameLabel.textContent='File name';
+    const nameInput=document.createElement('input');
+    nameInput.value=c.name;
+    nameInput.oninput=()=>{
+      c.name=nameInput.value;
+      if(activeClip===c){fileName=c.name; $('curName').value=c.name; $('editorTitle').textContent='Edit 1 video: '+(c.name||'reel')}
+    };
+    nameLabel.append(nameInput);
+    card.append(nameLabel);
+
+    const filterLabel=document.createElement('label');
+    filterLabel.textContent='Filter';
+    const filterSel=document.createElement('select');
+    for(const k of filterKeys){
+      const opt=document.createElement('option');
+      opt.value=k; opt.textContent=k;
+      if(k===c.lookName) opt.selected=true;
+      filterSel.append(opt);
+    }
+    filterSel.onchange=()=>{
+      c.lookName=filterSel.value;
+      c.look=filters[c.lookName];
+      head.lastChild.innerHTML=`<span class="color-chip" style="background:${c.capColor}"></span>${c.lookName} · ${Number(c.zoom).toFixed(2)}x`;
+      drawThumb(thumb,c);
+      if(activeClip===c){$('look').value=c.look; setFilterGrid(c.look); draw()}
+    };
+    filterLabel.append(filterSel);
+    card.append(filterLabel);
+
+    const logoLabel=document.createElement('label');
+    logoLabel.textContent='Logo (bottom-right)';
+    const logoSel=document.createElement('select');
+    const noneOpt=document.createElement('option');
+    noneOpt.value='-1'; noneOpt.textContent='None';
+    if(c.logoIdx===-1) noneOpt.selected=true;
+    logoSel.append(noneOpt);
+    cutLogos.forEach((l,li)=>{
+      const opt=document.createElement('option');
+      opt.value=String(li); opt.textContent=l.name;
+      if(c.logoIdx===li) opt.selected=true;
+      logoSel.append(opt);
+    });
+    logoSel.onchange=()=>{
+      c.logoIdx=+logoSel.value;
+      drawThumb(thumb,c);
+      if(activeClip===c){$('curLogo').value=String(c.logoIdx); draw()}
+    };
+    logoLabel.append(logoSel);
+    card.append(logoLabel);
+
+    const colorWrap=document.createElement('div');
+    colorWrap.className='color-row';
+    const colorLbl=document.createElement('span');
+    colorLbl.style.fontSize='14px';
+    colorLbl.textContent='Caption color';
+    const colorInput=document.createElement('input');
+    colorInput.type='color';
+    colorInput.value=c.capColor;
+    colorInput.oninput=()=>{
+      c.capColor=colorInput.value;
+      head.lastChild.innerHTML=`<span class="color-chip" style="background:${c.capColor}"></span>${c.lookName} · ${Number(c.zoom).toFixed(2)}x`;
+      drawThumb(thumb,c);
+      if(activeClip===c){$('capColor').value=c.capColor; draw()}
+    };
+    colorWrap.append(colorLbl,colorInput);
+    card.append(colorWrap);
+
+    const zoomLabel=document.createElement('label');
+    const zoomRow=document.createElement('span');
+    zoomRow.className='row-label';
+    zoomRow.innerHTML=`<span>Zoom size</span><strong>${Number(c.zoom).toFixed(2)}x</strong>`;
+    const zoomInput=document.createElement('input');
+    zoomInput.type='range'; zoomInput.min=1; zoomInput.max=2.5; zoomInput.step=0.02; zoomInput.value=c.zoom;
+    zoomInput.oninput=()=>{
+      c.zoom=+zoomInput.value;
+      const zText=c.zoom.toFixed(2)+'x';
+      zoomRow.lastChild.textContent=zText;
+      head.lastChild.innerHTML=`<span class="color-chip" style="background:${c.capColor}"></span>${c.lookName} · ${zText}`;
+      drawThumb(thumb,c);
+      if(activeClip===c){$('zoomSize').value=c.zoom; $('zoomVal').textContent=zText; draw()}
+    };
+    zoomLabel.append(zoomRow,zoomInput);
+    card.append(zoomLabel);
+
+    const capLabel=document.createElement('label');
+    capLabel.textContent='Captions (from-to text)';
+    const capInput=document.createElement('textarea');
+    capInput.rows=2;
+    capInput.placeholder='0-3 Your caption';
+    capInput.value=c.caps;
+    capInput.oninput=()=>{
+      c.caps=capInput.value;
+      drawThumb(thumb,c);
+      if(activeClip===c){$('caps').value=c.caps; draw()}
+    };
+    capLabel.append(capInput);
+    card.append(capLabel);
+
+    const actions=document.createElement('div');
+    actions.className='clip-actions';
+    const editBtn=document.createElement('button');
+    editBtn.type='button'; editBtn.className='secondary'; editBtn.textContent='Edit';
+    editBtn.onclick=async()=>{
+      if(busy) return;
+      await load(c,true);
+    };
+    const exportBtn=document.createElement('button');
+    exportBtn.type='button'; exportBtn.textContent='Export';
+    exportBtn.onclick=async()=>{if(busy) return; await load(c,false); await run(true)};
+    actions.append(editBtn,exportBtn);
+    card.append(actions);
+
+    $('clips').append(card);
+  });
+}
+
+$('applyAll').onclick=()=>{
+  const baseZoom=+$('allZoom').value||1;
+  const raw=$('allCaps').value.trim();
+  const parsed=parseNumberedCaptions(raw);
+  const singleCaps=parsed.isNumbered?'':formatCapsForFullVideo(raw||$('caps').value.trim(),false);
+  if(clips.length){
+    clips.forEach((c,i)=>{
+      c.zoom=+(Math.min(2.5, baseZoom + i*0.1)).toFixed(2);
+      if(parsed.isNumbered){
+        if(parsed.map[i]!==undefined) c.caps=parsed.map[i];
+      }else if(singleCaps){
+        c.caps=singleCaps;
+      }
+    });
+    if(activeClip){
+      $('zoomSize').value=activeClip.zoom;
+      $('zoomVal').textContent=Number(activeClip.zoom).toFixed(2)+'x';
+      $('caps').value=activeClip.caps;
+    }
+    renderClips();
+    $('clipsSection').hidden=false;
+    $('clipsSection').scrollIntoView({behavior:'smooth',block:'start'});
+    say(parsed.isNumbered
+      ? `Applied +0.10x zoom steps (from ${baseZoom.toFixed(2)}x) and ${parsed.count} numbered captions.`
+      : `Applied +0.10x zoom steps (from ${baseZoom.toFixed(2)}x)${singleCaps?' and caption':''} to all ${clips.length} videos.`);
+  }else{
+    $('zoomSize').value=baseZoom;
+    $('zoomVal').textContent=baseZoom.toFixed(2)+'x';
+    if(parsed.isNumbered && parsed.map[0]!==undefined) $('caps').value=parsed.map[0];
+    else if(singleCaps) $('caps').value=singleCaps;
+    say(parsed.isNumbered
+      ? `Ready: +0.10x zoom steps from ${baseZoom.toFixed(2)}x and ${parsed.count} numbered captions. Tap "Generate 15 full-video variations".`
+      : `Set starting zoom to ${baseZoom.toFixed(2)}x. Tap "Generate 15 full-video variations".`);
+  }
+  draw();
+};
+
+$('split').onclick=async()=>{
+  if(!v.videoWidth) return say('Choose a video first.');
+  const baseZoom=+$('allZoom').value||1;
+  const raw=$('allCaps').value.trim();
+  const parsed=parseNumberedCaptions(raw);
+  const fallbackCaps=parsed.isNumbered?'':formatCapsForFullVideo(raw||$('caps').value.trim(),false);
+  $('start').value=0; $('end').value=v.duration.toFixed(1); $('cuts').value='';
+  clips=Array.from({length:15},(_,i)=>{
+    const lookName=filterKeys[i%filterKeys.length];
+    const capText=parsed.isNumbered ? (parsed.map[i]||'') : fallbackCaps;
+    const stepZoom=+(Math.min(2.5, baseZoom + i*0.1)).toFixed(2);
+    return {
+      name:'reel-'+String(i+1).padStart(2,'0'),
+      start:0,
+      end:v.duration,
+      cuts:'',
+      lookName,
+      look:filters[lookName],
+      zoom:stepZoom,
+      caps:capText,
+      capColor:captionColors[i%captionColors.length],
+      logoIdx:cutLogos.length ? (i%cutLogos.length) : -1,
+      thumb:null
+    };
+  });
+  activeClip=clips[0];
+  $('clipsSection').hidden=false;
+  $('backToList').hidden=false;
+  renderClips();
+  await load(clips[0],false);
+  $('clipsSection').scrollIntoView({behavior:'smooth',block:'start'});
+  say('All 15 videos ready. Review them, then tap "Send all 15 videos to Facebook Publisher (index.html)".');
+};
+
+async function load(c,scrollToEditor){
+  activeClip=c;
+  $('start').value=0;
+  $('end').value=v.duration.toFixed(1);
+  $('cuts').value='';
+  $('look').value=c.look;
+  $('zoomSize').value=c.zoom;
+  $('zoomVal').textContent=Number(c.zoom).toFixed(2)+'x';
+  $('caps').value=c.caps;
+  $('capColor').value=c.capColor||'#ffffff';
+  $('curLogo').value=String(c.logoIdx??-1);
+  fileName=c.name;
+  $('curName').value=c.name;
+  $('editorTitle').textContent='Edit 1 video: '+(c.name||'reel');
+  $('backToList').hidden=clips.length===0;
+  setFilterGrid(c.look);
+  renderClips();
+  await seek(0.05);
+  const logoName = (c.logoIdx>=0 && cutLogos[c.logoIdx]) ? cutLogos[c.logoIdx].name : 'No logo';
+  say('Editing '+c.name+' ('+c.lookName+', '+Number(c.zoom).toFixed(2)+'x, '+logoName+').');
+  if(scrollToEditor) $('editorSection').scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+$('play').onclick=()=>run(false);
+$('save').onclick=()=>run(true);
+draw();
+</script>
+</body>
+</html>
+```
