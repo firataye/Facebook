@@ -1,4 +1,3 @@
-```javascript
 import express from "express";
 import multer from "multer";
 import cors from "cors";
@@ -314,4 +313,3 @@ app.use((error, req, res, next) => {
 app.listen(PORT, () => {
   console.log(`Multi-Page Reels API listening on port ${PORT}; configured Pages: ${pages.length}`);
 });
-```
