@@ -69,7 +69,7 @@ a{color:var(--act)}
 </div>
 
 <section>
-  <label>Your video<input type="file" id="video" accept="video/*"></label>
+  <label>Your video or photo<input type="file" id="video" accept="video/*,image/*"></label>
 
   <div class="logo-sheet-box">
     <label>Logo grid image (upload 1 image with all logos — auto-cuts and places each at bottom-right)<input type="file" id="logoSheet" accept="image/*"></label>
@@ -86,27 +86,27 @@ a{color:var(--act)}
       <label>File name prefix (4 letters + 1–15)<input type="text" id="namePrefix" maxlength="12" placeholder="abcd"></label>
       <button id="randPrefix" class="secondary" type="button">Random 4 letters</button>
     </div>
-    <label><span class="row-label"><span>Starting zoom size (+0.01x step per video)</span><strong id="allZoomVal">1.00x</strong></span><input type="range" id="allZoom" min="1" max="2.0" step="0.01" value="1"></label>
-    <label>Captions for all 15 (paste a numbered list 1. ... to 15. ... or one caption for all)<textarea id="allCaps" rows="5" placeholder="1. First video caption&#10;2. Second video caption&#10;...&#10;15. Fifteenth video caption"></textarea></label>
+    <label><span class="row-label"><span>Starting zoom size (+0.01x step per item)</span><strong id="allZoomVal">1.00x</strong></span><input type="range" id="allZoom" min="1" max="2.0" step="0.01" value="1"></label>
+    <label>Captions for all 15 (paste a numbered list 1. ... to 15. ... or one caption for all)<textarea id="allCaps" rows="5" placeholder="1. First caption&#10;2. Second caption&#10;...&#10;15. Fifteenth caption"></textarea></label>
   </div>
   <div class="batch-btns">
     <button id="applyAll" class="secondary" type="button">Apply captions &amp; +0.01 zoom to all 15</button>
-    <button id="split" type="button">Generate 15 full-video variations</button>
+    <button id="split" type="button">Generate 15 variations (video or photo)</button>
   </div>
-  <p id="msg" role="status" class="muted">Choose a video to begin. Upload a logo grid image to auto-cut different logos for all 15 videos.</p>
+  <p id="msg" role="status" class="muted">Choose 1 video or 1 photo to begin. Upload a logo grid image to auto-cut different logos for all 15 items.</p>
 </section>
 
 <section id="editorSection">
   <div class="section-head">
-    <h2 id="editorTitle">Edit 1 video</h2>
-    <button id="backToList" class="secondary" type="button" hidden>See all 15 videos</button>
+    <h2 id="editorTitle">Edit 1 video or photo</h2>
+    <button id="backToList" class="secondary" type="button" hidden>See all 15 items</button>
   </div>
   <div class="editor-layout">
     <div class="preview-col">
       <canvas id="c" width="720" height="1280"></canvas>
       <button id="play" type="button">Preview</button>
       <button id="save" type="button">Export and save</button>
-      <a id="link" hidden>Save the Reel to your device</a>
+      <a id="link" hidden>Save to your device</a>
     </div>
     <div class="controls-col">
       <label>File name<input type="text" id="curName" value="reel" placeholder="abcd-01"></label>
@@ -147,11 +147,11 @@ a{color:var(--act)}
 
 <section id="clipsSection" hidden>
   <div class="section-head">
-    <h2>All 15 generated videos (full video, no cuts)</h2>
-    <span id="clipCount" class="muted">15 videos</span>
+    <h2 id="clipsTitle">All 15 generated items</h2>
+    <span id="clipCount" class="muted">15 items</span>
   </div>
   <div class="send-row">
-    <button id="sendToFb" class="fb-btn" type="button">Send all 15 videos to Facebook Publisher (index.html)</button>
+    <button id="sendToFb" class="fb-btn" type="button">Send all 15 items to Facebook Publisher (index.html)</button>
     <label>Start from #<input type="number" id="startFrom" value="1" min="1" max="15"></label>
   </div>
   <div class="rand-row">
@@ -159,7 +159,7 @@ a{color:var(--act)}
     <button id="randColors" class="secondary" type="button">Random colors (all 15)</button>
     <button id="randFilters" class="secondary" type="button">Random filters (all 15)</button>
   </div>
-  <p class="muted">Low-memory mobile mode: renders 1 video at a time, stops each capture stream after saving, and skips already-saved videos if you change "Start from #".</p>
+  <p class="muted">Low-memory mobile mode: renders 1 item at a time, stops each capture stream after saving, and skips already-saved items if you change "Start from #".</p>
   <div id="clips"></div>
 </section>
 </main>
@@ -175,8 +175,18 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let hp, comp, file=null, customLogo=null, busy=false, ac, out, vGain, mGain;
 let asr, clips=[], activeClip=null, fileName='reel', isRecording=false;
 let sheetSourceImg=null, cutLogos=[], cutLogoImgs=[];
+let mediaType=null, sourceImg=null;
 const say=t=>$('msg').textContent=t;
 const lock=on=>{busy=on; ['split','applyAll','sendToFb','randFonts','randColors','randFilters','speech','make','auto','play','save','video'].forEach(i=>{if($(i))$(i).disabled=on})};
+
+const isImage=()=>mediaType==='image';
+const isVideo=()=>mediaType==='video';
+const getMediaEl=()=>isImage()?sourceImg:v;
+const mediaW=()=>isImage()?(sourceImg&&sourceImg.complete?sourceImg.naturalWidth:0):(v.videoWidth||0);
+const mediaH=()=>isImage()?(sourceImg&&sourceImg.complete?sourceImg.naturalHeight:0):(v.videoHeight||0);
+const hasMedia=()=>mediaW()>0 && mediaH()>0;
+const mediaNoun=()=>isImage()?'photo':'video';
+const mediaNounPlural=()=>isImage()?'photos':'videos';
 
 const captionColors=[
   '#ffffff','#ffe600','#00e5ff','#ff6b6b','#7cff6b',
@@ -212,6 +222,11 @@ function shuffle(arr){
   return a;
 }
 
+function updateSendButtonLabel(){
+  if(!$('sendToFb')) return;
+  $('sendToFb').textContent=`Send all ${clips.length||15} ${mediaNounPlural()} to Facebook Publisher (index.html)`;
+}
+
 // Init prefix and font dropdown
 $('namePrefix').value=random4Letters();
 $('randPrefix').onclick=()=>{
@@ -222,8 +237,8 @@ $('randPrefix').onclick=()=>{
       c.name=`${p}-${String(i+1).padStart(2,'0')}`;
       syncCardUI(c);
     });
-    if(activeClip){fileName=activeClip.name; $('curName').value=activeClip.name; $('editorTitle').textContent='Edit 1 video: '+activeClip.name}
-    say(`Renamed all 15 videos to ${p}-01 through ${p}-15.`);
+    if(activeClip){fileName=activeClip.name; $('curName').value=activeClip.name; $('editorTitle').textContent=`Edit 1 ${mediaNoun()}: `+activeClip.name}
+    say(`Renamed all 15 ${mediaNounPlural()} to ${p}-01 through ${p}-15.`);
   }
 };
 captionFonts.forEach(f=>{
@@ -422,12 +437,33 @@ $('capFont').onchange = () => {
 $('video').onchange=e=>{
   clips=[]; activeClip=null; fileName='reel'; $('curName').value='reel';
   $('clips').textContent=''; $('clipsSection').hidden=true; $('backToList').hidden=true;
-  $('editorTitle').textContent='Edit 1 video';
-  $('caps').value=''; $('start').value=0;
-  file=e.target.files[0]; if(!file)return;
-  if(v.src) URL.revokeObjectURL(v.src);
-  v.src=URL.createObjectURL(file); $('cuts').value=''; $('link').hidden=true;
-  v.onloadedmetadata=()=>{$('start').value=0; $('end').value=v.duration.toFixed(1); v.currentTime=0.05; say('Video loaded. Upload your logo grid if needed, then tap "Generate 15 full-video variations".')};
+  $('editorTitle').textContent='Edit 1 video or photo';
+  $('caps').value=''; $('start').value=0; $('cuts').value=''; $('link').hidden=true;
+  file=e.target.files[0]; if(!file) return;
+
+  if(file.type && file.type.startsWith('image/')){
+    mediaType='image';
+    if(v.src){ v.pause(); URL.revokeObjectURL(v.src); v.removeAttribute('src'); v.load(); }
+    if(sourceImg && sourceImg.src) URL.revokeObjectURL(sourceImg.src);
+    sourceImg=new Image();
+    sourceImg.onload=()=>{
+      $('start').value=0; $('end').value=5;
+      updateSendButtonLabel();
+      draw();
+      say('Photo loaded. Upload your logo grid if needed, then tap "Generate 15 variations (video or photo)".');
+    };
+    sourceImg.src=URL.createObjectURL(file);
+  }else{
+    mediaType='video';
+    if(sourceImg && sourceImg.src){ URL.revokeObjectURL(sourceImg.src); sourceImg=null; }
+    if(v.src) URL.revokeObjectURL(v.src);
+    v.src=URL.createObjectURL(file);
+    v.onloadedmetadata=()=>{
+      $('start').value=0; $('end').value=v.duration.toFixed(1); v.currentTime=0.05;
+      updateSendButtonLabel();
+      say('Video loaded. Upload your logo grid if needed, then tap "Generate 15 variations (video or photo)".');
+    };
+  }
 };
 $('logo').onchange=e=>{
   const f=e.target.files[0]; if(!f)return;
@@ -450,7 +486,7 @@ $('curName').oninput=()=>{
   fileName=$('curName').value;
   if(activeClip){
     activeClip.name=fileName;
-    $('editorTitle').textContent='Edit 1 video: '+(fileName||'reel');
+    $('editorTitle').textContent=`Edit 1 ${mediaNoun()}: `+(fileName||'reel');
     syncCardUI(activeClip);
   }
 };
@@ -480,7 +516,12 @@ function drawTextOn(ctx,t,y,size,color,fontCss){
   lines.push(l);
   lines.forEach((s,i)=>{ctx.strokeText(s,360,y+i*size*1.2,660); ctx.fillText(s,360,y+i*size*1.2,660)});
 }
-function placeOn(ctx,scale){const w=v.videoWidth*scale, h=v.videoHeight*scale; ctx.drawImage(v,(720-w)/2,(1280-h)/2,w,h)}
+function placeOn(ctx,scale){
+  const el=getMediaEl(), mw=mediaW(), mh=mediaH();
+  if(!el||!mw||!mh) return;
+  const w=mw*scale, h=mh*scale;
+  ctx.drawImage(el,(720-w)/2,(1280-h)/2,w,h);
+}
 
 function getLogoImg(logoIdx){
   if(customLogo && customLogo.complete && customLogo.naturalWidth) return customLogo;
@@ -491,18 +532,19 @@ function getLogoImg(logoIdx){
 function renderFrame(ctx,opts,isThumb){
   ctx.save();
   ctx.filter='none'; ctx.fillStyle='#000'; ctx.fillRect(0,0,720,1280);
-  if(v.videoWidth){
-    const small=Math.min(720/v.videoWidth,1280/v.videoHeight), big=Math.max(720/v.videoWidth,1280/v.videoHeight);
+  const mw=mediaW(), mh=mediaH(), el=getMediaEl();
+  if(mw && mh && el){
+    const small=Math.min(720/mw,1280/mh), big=Math.max(720/mw,1280/mh);
     const mode=$('fit').value;
     const look=`brightness(${$('bright').value}%) contrast(${$('contrast').value}%) saturate(${$('sat').value}%) ${opts.look}`;
     if(mode==='blur'){
-      blurCtx.drawImage(v,0,0,45,80);
+      blurCtx.drawImage(el,0,0,45,80);
       ctx.globalAlpha=0.58;
       ctx.drawImage(blurCv,0,0,720,1280);
       ctx.globalAlpha=1;
     }
     const baseZoom=+opts.zoom||1;
-    const z=baseZoom*($('zoom').checked && Math.floor(v.currentTime/3)%2 ? 1.12 : 1);
+    const z=baseZoom*((isVideo() && $('zoom').checked && Math.floor(v.currentTime/3)%2) ? 1.12 : 1);
     ctx.filter=look; placeOn(ctx,(mode==='fill'?big:small)*z); ctx.filter='none';
     const gradColors=opts.lookName ? filterGradients[opts.lookName] : null;
     if(gradColors){
@@ -518,16 +560,25 @@ function renderFrame(ctx,opts,isThumb){
     }
   }
   if($('title').value) drawTextOn(ctx,$('title').value,150,56,$('color').value,'system-ui,sans-serif');
-  const t=v.currentTime-(+$('start').value);
+  const t=isImage()?0:(v.currentTime-(+$('start').value));
   if($('hook').value&&t>=0&&t<3) drawTextOn(ctx,$('hook').value,560,76,'#ffe600','system-ui,sans-serif');
   const cFont=opts.capFont||'system-ui,sans-serif';
   let capDrawn=false, firstCap='';
-  for(const line of (opts.caps||'').split('\n')){
+  const rawCaps=(opts.caps||'').trim();
+  for(const line of rawCaps.split('\n')){
     const m=line.match(/^\s*([\d.]+)\s*-\s*([\d.]+)\s+(.+)/);
     if(m){
       if(!firstCap) firstCap=m[3];
-      if(t>=+m[1]&&t<+m[2]){drawTextOn(ctx,m[3],980,48,opts.capColor||'#ffffff',cFont); capDrawn=true}
+      if(isImage() || (t>=+m[1]&&t<+m[2])){
+        drawTextOn(ctx,m[3],980,48,opts.capColor||'#ffffff',cFont);
+        capDrawn=true;
+        if(isImage()) break;
+      }
     }
+  }
+  if(isImage() && !capDrawn && rawCaps){
+    drawTextOn(ctx,stripCapTimes(rawCaps),980,48,opts.capColor||'#ffffff',cFont);
+    capDrawn=true;
   }
   if(isThumb && !capDrawn){
     drawTextOn(ctx,firstCap||'Caption preview',980,50,opts.capColor||'#ffffff',cFont);
@@ -591,8 +642,8 @@ function formatCapsForFullVideo(raw, fullLine){
   if(!txt) return '';
   const hasTimes=txt.split('\n').some(l=>/^\s*[\d.]+\s*-\s*[\d.]+\s+/.test(l));
   if(hasTimes) return txt;
-  const total=v.duration||10;
-  if(fullLine) return '0.00-'+total.toFixed(2)+' '+txt;
+  const total=isImage()?5:(v.duration||10);
+  if(fullLine || isImage()) return '0.00-'+total.toFixed(2)+' '+txt;
   const w=txt.split(/\s+/).filter(Boolean);
   const lines=[];
   for(let i=0;i<w.length;i+=4){
@@ -619,6 +670,7 @@ function parseNumberedCaptions(raw){
 }
 
 function keepParts(){
+  if(isImage()) return [[0,5]];
   let parts=[[+$('start').value, Math.min(+$('end').value,v.duration)]];
   for(const line of $('cuts').value.split('\n')){
     const m=line.match(/([\d.]+)\s*-\s*([\d.]+)/); if(!m)continue;
@@ -628,9 +680,16 @@ function keepParts(){
   return parts.filter(([s,e])=>e-s>0.1);
 }
 function makeCaptions(){
-  const w=$('words').value.trim().split(/\s+/).filter(Boolean);
-  if(!w.length) return say('Type some words first.');
-  if(!v.videoWidth) return say('Choose a video first.');
+  const raw=$('words').value.trim();
+  if(!raw) return say('Type some words first.');
+  if(!hasMedia()) return say('Choose a video or photo first.');
+  if(isImage()){
+    $('caps').value='0.00-5.00 '+raw;
+    if(activeClip){activeClip.caps=$('caps').value; syncCardUI(activeClip); if(activeClip.thumb) drawThumb(activeClip.thumb, activeClip)}
+    draw(); say('Caption added to photo.');
+    return;
+  }
+  const w=raw.split(/\s+/).filter(Boolean);
   const parts=keepParts(), total=parts.reduce((n,[a,b])=>n+b-a,0);
   const source=t=>{for(const [a,b] of parts){if(t<=b-a) return a+t; t-=b-a} return parts.at(-1)[1]};
   const lines=[], start=+$('start').value;
@@ -711,7 +770,7 @@ for(const [name,css] of Object.entries(filters)){
 }
 
 $('speech').onclick=async()=>{
-  if(!v.videoWidth) return say('Choose a video first.');
+  if(!isVideo() || !v.videoWidth) return say('Auto captions from speech works for videos only.');
   lock(true); say('Loading the speech model. The first time needs internet and can take several minutes.');
   try{
     if(!asr){const {pipeline}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1'); asr=await pipeline('automatic-speech-recognition','onnx-community/whisper-base',{dtype:'q8'})}
@@ -735,9 +794,17 @@ $('speech').onclick=async()=>{
 };
 
 $('auto').onclick=async()=>{
-  if(!v.videoWidth) return say('Choose a video first.');
-  lock(true); say('Analyzing sound.');
-  $('bright').value=105; $('contrast').value=110; $('sat').value=115; $('fit').value='blur'; $('zoom').checked=true; $('clean').checked=true;
+  if(!hasMedia()) return say('Choose a video or photo first.');
+  lock(true);
+  $('bright').value=105; $('contrast').value=110; $('sat').value=115; $('fit').value='blur';
+  if(isImage()){
+    draw(); if(clips.length) drawAllThumbs(); lock(false);
+    say('Auto color improved for your photo.');
+    if($('words').value.trim()) makeCaptions();
+    return;
+  }
+  say('Analyzing sound.');
+  $('zoom').checked=true; $('clean').checked=true;
   try{
     const ctx=new AudioContext(), buf=await ctx.decodeAudioData(await file.arrayBuffer());
     ctx.close();
@@ -763,7 +830,9 @@ function audioSetup(){
   hp=ac.createBiquadFilter(); hp.type='highpass'; comp=ac.createDynamicsCompressor();
   hp.connect(comp); comp.connect(out); comp.connect(ac.destination);
 }
-const seek=t=>new Promise(r=>{v.onseeked=()=>{v.onseeked=()=>{draw(); if(!isRecording && clips.length) drawAllThumbs()}; draw(); r()}; v.currentTime=t});
+const seek=t=>isImage()
+  ? Promise.resolve().then(draw)
+  : new Promise(r=>{v.onseeked=()=>{v.onseeked=()=>{draw(); if(!isRecording && clips.length) drawAllThumbs()}; draw(); r()}; v.currentTime=t});
 function pop(){
   const o=ac.createOscillator(), g=ac.createGain(), t=ac.currentTime, f=300+Math.random()*600;
   o.type=Math.random()<0.5?'sine':'triangle'; o.frequency.setValueAtTime(f,t); o.frequency.exponentialRampToValueAtTime(f*2,t+0.15);
@@ -773,8 +842,20 @@ function pop(){
 let beat=-1;
 const playPart=end=>new Promise(r=>(function loop(){draw(); const n=Math.floor(v.currentTime/3); if($('sfx').checked&&n!==beat){beat=n; pop()} if(v.currentTime<end&&!v.ended) requestAnimationFrame(loop); else r()})());
 
+// Export current canvas to JPEG blob for photo mode
+function exportCurrentImageToBlob(){
+  draw();
+  return new Promise((resolve,reject)=>{
+    cv.toBlob(blob=>{
+      if(!blob) return reject(new Error('Could not export image.'));
+      resolve({ blob, type:'image/jpeg' });
+    },'image/jpeg',0.92);
+  });
+}
+
 // Zero-leak mobile-safe MediaRecorder
 async function recordCurrentToBlob(){
+  if(isImage()) return exportCurrentImageToBlob();
   const parts=keepParts();
   if(!parts.length) throw new Error('Nothing left to play. Check Start, End and Remove parts.');
   audioSetup();
@@ -814,17 +895,24 @@ async function recordCurrentToBlob(){
 
 async function run(record){
   if(busy) return;
-  if(!v.videoWidth) return say('Choose a video first.');
+  if(!hasMedia()) return say('Choose a video or photo first.');
   lock(true);
   try{
     if(record){
-      say('Exporting '+fileName+'... Keep this tab open.');
+      say('Exporting '+fileName+'...');
       const { blob, type } = await recordCurrentToBlob();
+      const ext = isImage() ? 'jpg' : (type.includes('mp4')?'mp4':'webm');
       const l=$('link'); l.href=URL.createObjectURL(blob);
-      l.download=(fileName.trim()||'reel')+'.'+(type.includes('mp4')?'mp4':'webm');
+      l.download=(fileName.trim()||'reel')+'.'+ext;
       l.hidden=false; l.click();
       say('Done: '+l.download+'. If the download did not start, tap the link below.');
     }else{
+      if(isImage()){
+        draw();
+        say('Photo preview updated on canvas.');
+        lock(false);
+        return;
+      }
       const parts=keepParts(); if(!parts.length) return say('Nothing left to play. Check Start, End and Remove parts.');
       audioSetup(); vGain.gain.value=$('mute').checked?0:$('vol').value/100; mGain.gain.value=$('mvol').value/100;
       vGain.disconnect(); hp.frequency.value=90;
@@ -841,14 +929,14 @@ async function run(record){
       }finally{isRecording=false}
       say('Preview finished.');
     }
-  }catch(e){v.pause(); music.pause(); say('Could not play or export: '+e.message+'. Try Chrome and an MP4 file.')}
+  }catch(e){v.pause(); music.pause(); say('Could not play or export: '+e.message+'. Try Chrome and an MP4/JPG file.')}
   lock(false);
 }
 
 $('sendToFb').onclick = async () => {
   if(busy) return;
-  if(!v.videoWidth) return say('Choose a video first.');
-  if(!clips.length) return say('Generate 15 videos first.');
+  if(!hasMedia()) return say('Choose a video or photo first.');
+  if(!clips.length) return say('Generate 15 variations first.');
   const startIdx = Math.max(0, Math.min(clips.length-1, (parseInt($('startFrom').value,10)||1)-1));
   lock(true);
   try{
@@ -856,10 +944,10 @@ $('sendToFb').onclick = async () => {
     for(let i=startIdx;i<clips.length;i++){
       const c=clips[i];
       $('sendToFb').textContent=`Rendering ${i+1} / ${clips.length} (${c.name})...`;
-      say(`Rendering video ${i+1}/${clips.length} (${c.name})... Keep this tab open.`);
+      say(`Rendering ${mediaNoun()} ${i+1}/${clips.length} (${c.name})... Keep this tab open.`);
       await load(c,false);
       let { blob, type } = await recordCurrentToBlob();
-      const ext = type.includes('mp4') ? 'mp4' : 'webm';
+      const ext = isImage() ? 'jpg' : (type.includes('mp4') ? 'mp4' : 'webm');
       await putOneBatchItem({
         id: i,
         name: c.name,
@@ -871,22 +959,24 @@ $('sendToFb').onclick = async () => {
       });
       blob = null;
       if(c.ui) c.ui.headLeft.textContent=`#${i+1} ✓`;
-      await sleep(400);
+      await sleep(isImage()?80:400);
     }
-    say('All '+clips.length+' edited videos ready! Opening Facebook Publisher...');
+    say(`All ${clips.length} edited ${mediaNounPlural()} ready! Opening Facebook Publisher...`);
     window.location.href = 'index.html?batch=1';
   }catch(e){
     v.pause(); music.pause();
     say('Batch render stopped: '+e.message+'. You can resume by setting "Start from #" above.');
   }finally{
-    $('sendToFb').textContent='Send all 15 videos to Facebook Publisher (index.html)';
+    updateSendButtonLabel();
     lock(false);
   }
 };
 
 function renderClips(){
   $('clips').textContent='';
-  $('clipCount').textContent=clips.length+' videos';
+  $('clipsTitle').textContent=isImage()?'All 15 generated photos':'All 15 generated videos (full video, no cuts)';
+  $('clipCount').textContent=`${clips.length} ${mediaNounPlural()}`;
+  updateSendButtonLabel();
   clips.forEach((c,idx)=>{
     const card=document.createElement('div');
     card.className='clip-card'+(activeClip===c?' active':'');
@@ -903,7 +993,7 @@ function renderClips(){
     const thumb=document.createElement('canvas');
     thumb.width=120; thumb.height=213;
     thumb.className='clip-thumb';
-    thumb.title='Tap to edit this video';
+    thumb.title='Tap to edit this item';
     thumb.onclick=async()=>{if(!busy) await load(c,true)};
     c.thumb=thumb;
     drawThumb(thumb,c);
@@ -915,7 +1005,7 @@ function renderClips(){
     nameInput.value=c.name;
     nameInput.oninput=()=>{
       c.name=nameInput.value;
-      if(activeClip===c){fileName=c.name; $('curName').value=c.name; $('editorTitle').textContent='Edit 1 video: '+(c.name||'reel')}
+      if(activeClip===c){fileName=c.name; $('curName').value=c.name; $('editorTitle').textContent=`Edit 1 ${mediaNoun()}: `+(c.name||'reel')}
     };
     nameLabel.append(nameInput);
     card.append(nameLabel);
@@ -1068,21 +1158,21 @@ $('applyAll').onclick=()=>{
     $('clipsSection').scrollIntoView({behavior:'smooth',block:'start'});
     say(parsed.isNumbered
       ? `Applied +0.01x zoom steps (from ${baseZoom.toFixed(2)}x) and ${parsed.count} numbered captions.`
-      : `Applied +0.01x zoom steps (from ${baseZoom.toFixed(2)}x)${singleCaps?' and caption':''} to all ${clips.length} videos.`);
+      : `Applied +0.01x zoom steps (from ${baseZoom.toFixed(2)}x)${singleCaps?' and caption':''} to all ${clips.length} ${mediaNounPlural()}.`);
   }else{
     $('zoomSize').value=baseZoom;
     $('zoomVal').textContent=baseZoom.toFixed(2)+'x';
     if(parsed.isNumbered && parsed.map[0]!==undefined) $('caps').value=parsed.map[0];
     else if(singleCaps) $('caps').value=singleCaps;
     say(parsed.isNumbered
-      ? `Ready: +0.01x zoom steps from ${baseZoom.toFixed(2)}x and ${parsed.count} numbered captions. Tap "Generate 15 full-video variations".`
-      : `Set starting zoom to ${baseZoom.toFixed(2)}x. Tap "Generate 15 full-video variations".`);
+      ? `Ready: +0.01x zoom steps from ${baseZoom.toFixed(2)}x and ${parsed.count} numbered captions. Tap "Generate 15 variations (video or photo)".`
+      : `Set starting zoom to ${baseZoom.toFixed(2)}x. Tap "Generate 15 variations (video or photo)".`);
   }
   draw();
 };
 
 $('split').onclick=async()=>{
-  if(!v.videoWidth) return say('Choose a video first.');
+  if(!hasMedia()) return say('Choose a video or photo first.');
   const baseZoom=+$('allZoom').value||1;
   const raw=$('allCaps').value.trim();
   const parsed=parseNumberedCaptions(raw);
@@ -1092,7 +1182,8 @@ $('split').onclick=async()=>{
   const randColors=shuffle(captionColors);
   const randFonts=Array.from({length:15},()=>captionFonts[Math.floor(Math.random()*captionFonts.length)].css);
 
-  $('start').value=0; $('end').value=v.duration.toFixed(1); $('cuts').value='';
+  const dur=isImage()?5:(v.duration||5);
+  $('start').value=0; $('end').value=dur.toFixed(1); $('cuts').value='';
   clips=Array.from({length:15},(_,i)=>{
     const lookName=filterKeys[i%filterKeys.length];
     const capText=parsed.isNumbered ? (parsed.map[i]||'') : fallbackCaps;
@@ -1100,7 +1191,7 @@ $('split').onclick=async()=>{
     return {
       name:`${prefix}-${String(i+1).padStart(2,'0')}`,
       start:0,
-      end:v.duration,
+      end:dur,
       cuts:'',
       lookName,
       look:filters[lookName],
@@ -1119,13 +1210,14 @@ $('split').onclick=async()=>{
   renderClips();
   await load(clips[0],false);
   $('clipsSection').scrollIntoView({behavior:'smooth',block:'start'});
-  say(`Generated 15 videos (${prefix}-01 to ${prefix}-15) with random caption fonts & colors and +0.01x zoom steps.`);
+  say(`Generated 15 ${mediaNounPlural()} (${prefix}-01 to ${prefix}-15) with random caption fonts & colors and +0.01x zoom steps.`);
 };
 
 async function load(c,scrollToEditor){
   activeClip=c;
+  const dur=isImage()?5:(v.duration||5);
   $('start').value=0;
-  $('end').value=v.duration.toFixed(1);
+  $('end').value=dur.toFixed(1);
   $('cuts').value='';
   $('look').value=c.look;
   $('look').dataset.name=c.lookName;
@@ -1137,7 +1229,7 @@ async function load(c,scrollToEditor){
   $('curLogo').value=String(c.logoIdx??-1);
   fileName=c.name;
   $('curName').value=c.name;
-  $('editorTitle').textContent='Edit 1 video: '+(c.name||'reel');
+  $('editorTitle').textContent=`Edit 1 ${mediaNoun()}: `+(c.name||'reel');
   $('backToList').hidden=clips.length===0;
   setFilterGrid(c.look, c.lookName);
   clips.forEach(item=>item.ui && item.ui.card.classList.toggle('active', item===c));
@@ -1148,7 +1240,7 @@ async function load(c,scrollToEditor){
 }
 
 $('randFonts').onclick=()=>{
-  if(!clips.length) return say('Generate 15 videos first.');
+  if(!clips.length) return say('Generate 15 variations first.');
   clips.forEach(c=>{
     c.capFont=captionFonts[Math.floor(Math.random()*captionFonts.length)].css;
     syncCardUI(c);
@@ -1156,11 +1248,11 @@ $('randFonts').onclick=()=>{
   });
   if(activeClip) $('capFont').value=activeClip.capFont;
   draw();
-  say('Changed caption font style randomly for all '+clips.length+' videos.');
+  say(`Changed caption font style randomly for all ${clips.length} ${mediaNounPlural()}.`);
 };
 
 $('randColors').onclick=()=>{
-  if(!clips.length) return say('Generate 15 videos first.');
+  if(!clips.length) return say('Generate 15 variations first.');
   const colors=shuffle(captionColors);
   clips.forEach((c,i)=>{
     c.capColor=colors[i%colors.length];
@@ -1169,11 +1261,11 @@ $('randColors').onclick=()=>{
   });
   if(activeClip) $('capColor').value=activeClip.capColor;
   draw();
-  say('Changed caption color randomly for all '+clips.length+' videos.');
+  say(`Changed caption color randomly for all ${clips.length} ${mediaNounPlural()}.`);
 };
 
 $('randFilters').onclick=()=>{
-  if(!clips.length) return say('Generate 15 videos first.');
+  if(!clips.length) return say('Generate 15 variations first.');
   const keys=shuffle(filterKeys);
   clips.forEach((c,i)=>{
     c.lookName=keys[i%keys.length];
@@ -1183,7 +1275,7 @@ $('randFilters').onclick=()=>{
   });
   if(activeClip){$('look').value=activeClip.look; $('look').dataset.name=activeClip.lookName; setFilterGrid(activeClip.look, activeClip.lookName)}
   draw();
-  say('Changed filter randomly for all '+clips.length+' videos.');
+  say(`Changed filter randomly for all ${clips.length} ${mediaNounPlural()}.`);
 };
 
 $('play').onclick=()=>run(false);
