@@ -96,6 +96,20 @@ const upload = multer({
   }
 });
 
+const maxPhotoBytes = Number(process.env.MAX_PHOTO_BYTES || 20 * 1024 * 1024);
+const uploadPhoto = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: maxPhotoBytes, files: 1, fields: 10 },
+  fileFilter(req, file, callback) {
+    const allowedMime = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
+    const allowedExt = /\.(jpe?g|png|webp)$/i.test(file.originalname || "");
+    if (!allowedMime.has(file.mimetype) && !allowedExt) {
+      return callback(new Error("Please upload a JPG, PNG, or WebP photo."));
+    }
+    callback(null, true);
+  }
+});
+
 function requireAdmin(req, res, next) {
   const auth = req.get("authorization") || "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
@@ -135,15 +149,14 @@ async function metaPost(url, options = {}) {
   return readMetaResponse(response);
 }
 
-// Posts a first comment to the published Reel with short retries while Meta processes the video.
-async function postCommentToVideo({ page, videoId, comment }) {
-  const delays = [5000, 10000, 15000];
+// Posts a first comment to the published Reel or Photo with short retries.
+async function postCommentToObject({ page, objectId, comment, initialDelays = [5000, 10000, 15000] }) {
   let lastError = null;
 
-  for (const delay of delays) {
+  for (const delay of initialDelays) {
     await sleep(delay);
     try {
-      const commentUrl = new URL(`https://graph.facebook.com/${API_VERSION}/${videoId}/comments`);
+      const commentUrl = new URL(`https://graph.facebook.com/${API_VERSION}/${objectId}/comments`);
       commentUrl.searchParams.set("access_token", page.accessToken);
       commentUrl.searchParams.set("message", comment);
 
@@ -154,7 +167,7 @@ async function postCommentToVideo({ page, videoId, comment }) {
       };
     } catch (error) {
       lastError = error;
-      console.warn(`Comment attempt failed for Page ${page.id} video ${videoId}:`, error.meta || error.message);
+      console.warn(`Comment attempt failed for Page ${page.id} object ${objectId}:`, error.meta || error.message);
     }
   }
 
@@ -207,7 +220,7 @@ async function publishReelToPage({ page, videoBuffer, fileSize, caption, title, 
   // Phase 4 (optional): post first comment on the newly published Reel.
   let commentResult = { commentStatus: "skipped" };
   if (comment) {
-    commentResult = await postCommentToVideo({ page, videoId, comment });
+    commentResult = await postCommentToObject({ page, objectId: videoId, comment });
   }
 
   return {
@@ -220,10 +233,48 @@ async function publishReelToPage({ page, videoBuffer, fileSize, caption, title, 
   };
 }
 
+async function publishPhotoToPage({ page, photoBuffer, mimeType, fileName, caption, title, comment }) {
+  const photoUrl = `https://graph.facebook.com/${API_VERSION}/${page.id}/photos`;
+  const form = new FormData();
+  form.append("access_token", page.accessToken);
+  form.append("published", "true");
+
+  const fullCaption = [title, caption].filter(Boolean).join("\n\n").trim();
+  if (fullCaption) form.append("caption", fullCaption);
+
+  const blob = new Blob([photoBuffer], { type: mimeType || "image/jpeg" });
+  form.append("source", blob, fileName || "photo.jpg");
+
+  const published = await metaPost(photoUrl, { body: form });
+  const photoId = published?.id ? String(published.id) : undefined;
+  const postId = published?.post_id ? String(published.post_id) : undefined;
+  const targetObjectId = postId || photoId;
+
+  let commentResult = { commentStatus: "skipped" };
+  if (comment && targetObjectId) {
+    commentResult = await postCommentToObject({
+      page,
+      objectId: targetObjectId,
+      comment,
+      initialDelays: [2000, 5000]
+    });
+  }
+
+  return {
+    pageId: String(page.id),
+    pageName: page.name,
+    photoId,
+    postId,
+    accepted: Boolean(photoId || postId),
+    metaResponse: published,
+    ...commentResult
+  };
+}
+
 app.get("/", (req, res) => {
   res.json({
     ok: true,
-    service: "Facebook Multi-Page Reels Publisher",
+    service: "Facebook Multi-Page Reels & Photo Publisher",
     health: "/api/health"
   });
 });
@@ -231,11 +282,12 @@ app.get("/", (req, res) => {
 app.get("/api/health", (req, res) => {
   res.json({
     ok: true,
-    service: "Facebook Multi-Page Reels Publisher",
+    service: "Facebook Multi-Page Reels & Photo Publisher",
     database: false,
     configuredPages: pages.length,
     apiVersion: API_VERSION,
-    commentsSupported: true
+    commentsSupported: true,
+    photosSupported: true
   });
 });
 
@@ -302,14 +354,73 @@ app.post("/api/reels/publish", requireAdmin, upload.single("video"), async (req,
   });
 });
 
+app.post("/api/photos/publish", requireAdmin, uploadPhoto.single("photo"), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: "Select a photo file first." });
+
+  let selectedIds;
+  try {
+    selectedIds = JSON.parse(req.body.pageIds || "[]");
+  } catch {
+    return res.status(400).json({ error: "pageIds must be a JSON array." });
+  }
+  if (!Array.isArray(selectedIds) || selectedIds.length === 0) {
+    return res.status(400).json({ error: "Select at least one Facebook Page." });
+  }
+  if (selectedIds.length > pages.length) {
+    return res.status(400).json({ error: "Too many Page IDs were submitted." });
+  }
+
+  const uniqueIds = [...new Set(selectedIds.map(String))];
+  const selectedPages = uniqueIds.map(getConfiguredPage);
+  if (selectedPages.some((page) => !page)) {
+    return res.status(400).json({ error: "One or more selected Pages are not configured on the server." });
+  }
+
+  const caption = String(req.body.caption || "").trim().slice(0, 2200);
+  const title = String(req.body.title || "").trim().slice(0, 255);
+  const comment = String(req.body.comment || "").trim().slice(0, 2200);
+  const results = [];
+
+  for (const page of selectedPages) {
+    try {
+      const result = await publishPhotoToPage({
+        page,
+        photoBuffer: req.file.buffer,
+        mimeType: req.file.mimetype,
+        fileName: req.file.originalname,
+        caption,
+        title,
+        comment
+      });
+      results.push({ ...result, status: "accepted" });
+    } catch (error) {
+      console.error(`Photo publish failed for Page ${page.id}:`, error.meta || error.message);
+      results.push({
+        pageId: String(page.id),
+        pageName: page.name,
+        status: "failed",
+        error: error.message || "Publishing failed.",
+        metaError: error.meta?.error?.error_user_msg || undefined
+      });
+    }
+  }
+
+  const succeeded = results.filter((item) => item.status === "accepted").length;
+  res.json({
+    ok: succeeded > 0,
+    message: `${succeeded} of ${results.length} Page(s) accepted the photo publishing request.`,
+    results
+  });
+});
+
 app.use((error, req, res, next) => {
   if (error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE") {
-    return res.status(413).json({ error: `Video exceeds the configured ${Math.floor(maxBytes / 1024 / 1024)} MB limit.` });
+    return res.status(413).json({ error: "File exceeds the configured size limit." });
   }
   if (error) return res.status(400).json({ error: error.message || "Request failed." });
   next();
 });
 
 app.listen(PORT, () => {
-  console.log(`Multi-Page Reels API listening on port ${PORT}; configured Pages: ${pages.length}`);
+  console.log(`Multi-Page Reels & Photo API listening on port ${PORT}; configured Pages: ${pages.length}`);
 });
