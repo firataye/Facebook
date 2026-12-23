@@ -1,11 +1,10 @@
-```html
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#1877f2">
-  <title>Facebook Reels Publisher</title>
+  <title>Facebook Reels &amp; Photo Publisher</title>
   <style>
     :root{font-family:Inter,system-ui,-apple-system,Segoe UI,Arial,sans-serif;color:#182235;background:#f3f6fb}
     *{box-sizing:border-box}
@@ -38,7 +37,7 @@
     .batch-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
     .batch-list{display:grid;gap:8px;max-height:420px;overflow-y:auto}
     .batch-item{background:#fff;border:1px solid #dbe4f0;border-radius:10px;padding:10px;display:grid;gap:6px;font-size:13px}
-    .batch-item-head{display:flex;justify-content:space-between;gap:8px;font-weight:700}
+    .batch-item-head{display:flex;justify-content:space-between;gap:8px;font-weight:700;align-items:center;flex-wrap:wrap}
     .batch-item input,.batch-item textarea{padding:8px;font-size:13px;min-height:auto}
     .batch-item textarea{min-height:52px}
     #status{display:none;margin-top:16px;padding:13px;border-radius:11px;line-height:1.5;overflow-wrap:anywhere}
@@ -53,17 +52,19 @@
     .nav-row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
     .nav-row .btn-link,.nav-row button{flex:1;min-width:200px}
     .badge{font-size:11px;background:#dbeafe;color:#1d4ed8;padding:3px 8px;border-radius:99px;font-weight:700}
+    .badge.photo{background:#dcfce7;color:#166534}
+    .badge.video{background:#ede9fe;color:#5b21b6}
   </style>
 </head>
 <body>
 <main>
   <section class="card">
-    <div class="topline"><h1>Facebook Reels Publisher</h1><span class="pill">No database · Render</span></div>
-    <p class="muted">Create 15 different edited Reels in <strong>edit.html</strong> and send them straight here to publish one unique video to each selected Facebook Page at once.</p>
+    <div class="topline"><h1>Facebook Reels &amp; Photo Publisher</h1><span class="pill">No database · Render</span></div>
+    <p class="muted">Create 15 different edited Reels or photos in <strong>edit.html</strong> and send them straight here to publish one unique video or photo to each selected Facebook Page at once.</p>
 
     <div class="nav-row">
-      <a class="btn-link secondary" href="edit.html">Open 15-Video Editor (edit.html)</a>
-      <button class="secondary" id="loadBatchBtn" type="button">Check received 15 videos</button>
+      <a class="btn-link secondary" href="edit.html">Open 15-Item Editor (edit.html)</a>
+      <button class="secondary" id="loadBatchBtn" type="button">Check received 15 videos/photos</button>
     </div>
 
     <label for="apiBase">Backend server URL</label>
@@ -87,35 +88,35 @@
     <div id="pages"><p class="hint">Load your Pages to see the available destinations.</p></div>
     <p class="hint" id="selectedCount">0 Pages selected</p>
 
-    <!-- Batch 15-video receiver section -->
+    <!-- Batch 15-item receiver section -->
     <div id="batchBox" class="batch-banner" hidden>
       <div class="batch-head">
-        <h2 id="batchTitle">Received 15 edited videos</h2>
+        <h2 id="batchTitle">Received 15 edited items</h2>
         <button class="secondary" id="clearBatch" type="button" style="padding:6px 10px;font-size:12px">Clear batch</button>
       </div>
-      <p class="hint" style="margin:0">Each video is matched in order to each selected Facebook Page (#1 → Page 1, #2 → Page 2, etc.). No database used — videos stay only in this browser until published.</p>
+      <p class="hint" style="margin:0">Each video or photo is matched in order to each selected Facebook Page (#1 → Page 1, #2 → Page 2, etc.). No database used — files stay only in this browser until published.</p>
       <div class="line" style="align-items:stretch">
-        <textarea id="batchComment" rows="2" maxlength="2200" placeholder="Optional first comment for all 15 videos..." style="min-height:48px"></textarea>
+        <textarea id="batchComment" rows="2" maxlength="2200" placeholder="Optional first comment for all 15 items..." style="min-height:48px"></textarea>
         <button class="secondary" id="applyBatchComment" type="button">Apply to all</button>
       </div>
       <div id="batchList" class="batch-list"></div>
-      <button class="accent" id="publishBatch" type="button">Publish all 15 unique videos to selected Pages</button>
+      <button class="accent" id="publishBatch" type="button">Publish all 15 unique items to selected Pages</button>
     </div>
 
     <details style="margin-top:18px" open id="singleDetails">
-      <summary style="cursor:pointer;font-weight:700;padding:6px 0">Or upload 1 single video (or multiple files) manually</summary>
-      <label for="video">Video file(s)</label>
-      <input id="video" type="file" accept=".mp4,.mov,.m4v,video/mp4,video/quicktime,video/webm" multiple>
-      <p class="hint">Select 1 video to send to all selected Pages, or select up to 15 videos to match 1-to-1 with your selected Pages.</p>
+      <summary style="cursor:pointer;font-weight:700;padding:6px 0">Or upload 1 single video/photo (or multiple files) manually</summary>
+      <label for="video">Video or photo file(s)</label>
+      <input id="video" type="file" accept=".mp4,.mov,.m4v,.jpg,.jpeg,.png,.webp,video/mp4,video/quicktime,video/webm,image/jpeg,image/png,image/webp" multiple>
+      <p class="hint">Select 1 video/photo to send to all selected Pages, or select up to 15 files to match 1-to-1 with your selected Pages.</p>
 
-      <label for="title">Reel title (optional)</label>
+      <label for="title">Title (optional)</label>
       <input id="title" maxlength="255" placeholder="Write a short title">
 
       <label for="caption">Caption</label>
-      <textarea id="caption" maxlength="2200" placeholder="Write your Reel caption..."></textarea>
+      <textarea id="caption" maxlength="2200" placeholder="Write your caption..."></textarea>
 
       <label for="comment">First comment (optional)</label>
-      <textarea id="comment" maxlength="2200" placeholder="Write a first comment to post automatically after the Reel..."></textarea>
+      <textarea id="comment" maxlength="2200" placeholder="Write a first comment to post automatically after publishing..."></textarea>
 
       <button class="primary" id="publish" type="button">Publish to selected Pages</button>
     </details>
@@ -139,9 +140,14 @@
   const publishButton = $("publish");
   const publishBatchButton = $("publishBatch");
 
-  let receivedVideos = []; // Array of { name, title, caption, blob, mimeType, fileName }
+  let receivedItems = []; // Array of { name, title, caption, blob, mimeType, fileName }
 
   apiBase.value = localStorage.getItem("reels_api_base") || "";
+
+  function isImageItem(mimeType, fileName) {
+    if (mimeType && mimeType.startsWith("image/")) return true;
+    return /\.(jpe?g|png|webp|gif)$/i.test(fileName || "");
+  }
 
   // Temporary browser-only IndexedDB handoff (no server database)
   function openHandoffDB() {
@@ -240,43 +246,49 @@
   function updateCount() {
     const sel = checkedPages();
     $("selectedCount").textContent = `${sel.length} Page(s) selected`;
-    if (receivedVideos.length) renderBatchList();
+    if (receivedItems.length) renderBatchList();
   }
 
   function renderBatchList() {
     const list = $("batchList");
     const selPages = checkedPages();
     list.replaceChildren();
-    $("batchTitle").textContent = `Received ${receivedVideos.length} edited video(s)`;
-    $("batchBox").hidden = receivedVideos.length === 0;
-    if (receivedVideos.length) $("singleDetails").open = false;
+    const photoCount = receivedItems.filter(it => isImageItem(it.mimeType, it.fileName)).length;
+    const videoCount = receivedItems.length - photoCount;
+    const labelParts = [];
+    if (videoCount) labelParts.push(`${videoCount} video(s)`);
+    if (photoCount) labelParts.push(`${photoCount} photo(s)`);
+    $("batchTitle").textContent = `Received ${labelParts.join(" & ") || "0 items"}`;
+    $("batchBox").hidden = receivedItems.length === 0;
+    if (receivedItems.length) $("singleDetails").open = false;
 
-    receivedVideos.forEach((vItem, i) => {
+    receivedItems.forEach((item, i) => {
+      const isImg = isImageItem(item.mimeType, item.fileName);
       const row = document.createElement("div");
       row.className = "batch-item";
 
       const head = document.createElement("div");
       head.className = "batch-item-head";
       const pageLabel = selPages[i] ? `→ ${selPages[i].name}` : "(select more Pages to assign)";
-      head.innerHTML = `<span>#${i + 1} · ${vItem.fileName}</span><span class="badge">${pageLabel}</span>`;
+      head.innerHTML = `<span>#${i + 1} · ${item.fileName} <span class="badge ${isImg ? "photo" : "video"}">${isImg ? "PHOTO" : "VIDEO"}</span></span><span class="badge">${pageLabel}</span>`;
       row.append(head);
 
       const tInput = document.createElement("input");
       tInput.placeholder = "Title (optional)";
-      tInput.value = vItem.title || "";
-      tInput.oninput = () => { vItem.title = tInput.value; };
+      tInput.value = item.title || "";
+      tInput.oninput = () => { item.title = tInput.value; };
       row.append(tInput);
 
       const cInput = document.createElement("textarea");
-      cInput.placeholder = "Caption for this video...";
-      cInput.value = vItem.caption || "";
-      cInput.oninput = () => { vItem.caption = cInput.value; };
+      cInput.placeholder = isImg ? "Caption for this photo..." : "Caption for this video...";
+      cInput.value = item.caption || "";
+      cInput.oninput = () => { item.caption = cInput.value; };
       row.append(cInput);
 
       const cmInput = document.createElement("textarea");
       cmInput.placeholder = "First comment (optional)...";
-      cmInput.value = vItem.comment || "";
-      cmInput.oninput = () => { vItem.comment = cmInput.value; };
+      cmInput.value = item.comment || "";
+      cmInput.oninput = () => { item.comment = cmInput.value; };
       row.append(cmInput);
 
       list.append(row);
@@ -285,12 +297,12 @@
 
   async function checkReceivedBatch(notify = false) {
     const items = await readBatchFromBrowser();
-    receivedVideos = items;
+    receivedItems = items;
     renderBatchList();
     if (items.length) {
-      showStatus(`Loaded ${items.length} edited videos from edit.html! Now load and select your Facebook Pages, then tap "Publish all 15 unique videos".`, true);
+      showStatus(`Loaded ${items.length} edited item(s) from edit.html! Now load and select your Facebook Pages, then tap "Publish all 15 unique items".`, true);
     } else if (notify) {
-      showStatus("No edited videos received yet. Open edit.html, generate 15 videos, and tap 'Send all 15 to Facebook Publisher'.");
+      showStatus("No edited videos or photos received yet. Open edit.html, generate 15 items, and tap 'Send all 15 to Facebook Publisher'.");
     }
   }
 
@@ -298,17 +310,17 @@
 
   $("applyBatchComment").addEventListener("click", () => {
     const val = $("batchComment").value;
-    receivedVideos.forEach(item => { item.comment = val; });
+    receivedItems.forEach(item => { item.comment = val; });
     renderBatchList();
-    showStatus("Applied first comment to all " + receivedVideos.length + " videos.", true);
+    showStatus("Applied first comment to all " + receivedItems.length + " items.", true);
   });
 
   $("clearBatch").addEventListener("click", async () => {
     await clearBatchFromBrowser();
-    receivedVideos = [];
+    receivedItems = [];
     renderBatchList();
     $("singleDetails").open = true;
-    showStatus("Cleared received videos.", true);
+    showStatus("Cleared received items.", true);
   });
 
   $("loadPages").addEventListener("click", async () => {
@@ -371,16 +383,16 @@
     resultsBox.append(row);
   }
 
-  // Publish 15 unique videos (1 video per selected Page)
+  // Publish 15 unique videos/photos (1 item per selected Page)
   publishBatchButton.addEventListener("click", async () => {
     try {
       const selPages = checkedPages();
       if (!selPages.length) throw new Error("Select at least one Facebook Page.");
-      if (!receivedVideos.length) throw new Error("No edited videos to publish.");
+      if (!receivedItems.length) throw new Error("No edited videos or photos to publish.");
       getBase();
       if (!password.value) throw new Error("Enter your dashboard password.");
 
-      const count = Math.min(selPages.length, receivedVideos.length);
+      const count = Math.min(selPages.length, receivedItems.length);
       publishBatchButton.disabled = true;
       publishBatchButton.textContent = `Publishing 0 / ${count}...`;
       resultsBox.replaceChildren();
@@ -388,13 +400,15 @@
       let okCount = 0;
       for (let i = 0; i < count; i++) {
         const page = selPages[i];
-        const vItem = receivedVideos[i];
+        const vItem = receivedItems[i];
+        const isImg = isImageItem(vItem.mimeType, vItem.fileName);
         publishBatchButton.textContent = `Publishing ${i + 1} / ${count}...`;
-        showStatus(`Uploading video #${i + 1} (${vItem.fileName}) to ${page.name} (${i + 1}/${count})...`, true);
+        showStatus(`Uploading ${isImg ? "photo" : "video"} #${i + 1} (${vItem.fileName}) to ${page.name} (${i + 1}/${count})...`, true);
 
-        const ext = (vItem.mimeType || "").includes("mp4") ? "mp4" : "webm";
-        const fileObj = new File([vItem.blob], vItem.fileName || `reel-${String(i + 1).padStart(2, "0")}.${ext}`, {
-          type: vItem.mimeType || "video/mp4"
+        const defaultExt = isImg ? "jpg" : ((vItem.mimeType || "").includes("mp4") ? "mp4" : "webm");
+        const defaultMime = isImg ? "image/jpeg" : (vItem.mimeType || "video/mp4");
+        const fileObj = new File([vItem.blob], vItem.fileName || `item-${String(i + 1).padStart(2, "0")}.${defaultExt}`, {
+          type: vItem.mimeType || defaultMime
         });
 
         const form = new FormData();
@@ -403,20 +417,22 @@
         form.append("caption", vItem.caption || "");
         const bComment = (vItem.comment || $("batchComment").value || "").trim();
         if (bComment) form.append("comment", bComment);
-        form.append("video", fileObj);
+        form.append(isImg ? "photo" : "video", fileObj);
 
+        const endpoint = isImg ? "/api/photos/publish" : "/api/reels/publish";
         const uploadController = new AbortController();
         const uploadTimeout = setTimeout(() => uploadController.abort(), 5 * 60 * 1000);
         try {
-          const data = await request("/api/reels/publish", {
+          const data = await request(endpoint, {
             method: "POST",
             body: form,
             signal: uploadController.signal
           });
           const item = (data.results && data.results[0]) || {};
-          if (item.status === "accepted" || data.ok) {
+          const idText = item.videoId ? "Video ID: " + item.videoId : (item.postId ? "Post ID: " + item.postId : (item.photoId ? "Photo ID: " + item.photoId : ""));
+          if (item.status === "accepted" || item.status === "posted" || data.ok) {
             okCount++;
-            appendResultRow(page.name, `Accepted by Meta (#${i + 1} ${vItem.fileName})`, true, (item.videoId ? "Video ID: " + item.videoId : "") + formatCommentInfo(item));
+            appendResultRow(page.name, `Accepted by Meta (#${i + 1} ${vItem.fileName})`, true, idText + formatCommentInfo(item));
           } else {
             appendResultRow(page.name, `Failed (#${i + 1})`, false, (item.error || data.error || "Unknown error") + (item.metaError ? " — " + item.metaError : ""));
           }
@@ -427,22 +443,22 @@
         }
       }
 
-      showStatus(`Batch complete: ${okCount} of ${count} unique videos accepted by Meta.`, okCount > 0);
+      showStatus(`Batch complete: ${okCount} of ${count} unique items accepted by Meta.`, okCount > 0);
     } catch (error) {
       showStatus(error.message);
     } finally {
       publishBatchButton.disabled = false;
-      publishBatchButton.textContent = "Publish all 15 unique videos to selected Pages";
+      publishBatchButton.textContent = "Publish all 15 unique items to selected Pages";
     }
   });
 
-  // Manual upload (1 video to all selected Pages, OR multiple selected files matched 1-to-1)
+  // Manual upload (1 video/photo to all selected Pages, OR multiple selected files matched 1-to-1)
   publishButton.addEventListener("click", async () => {
     try {
       const selPages = checkedPages();
       const files = [...$("video").files];
       if (!selPages.length) throw new Error("Select at least one Facebook Page.");
-      if (!files.length) throw new Error("Choose a video file.");
+      if (!files.length) throw new Error("Choose a video or photo file.");
 
       publishButton.disabled = true;
       publishButton.textContent = "Publishing...";
@@ -450,20 +466,22 @@
 
       if (files.length === 1) {
         const file = files[0];
+        const isImg = isImageItem(file.type, file.name);
         const form = new FormData();
         form.append("pageIds", JSON.stringify(selPages.map(p => p.id)));
         form.append("title", $("title").value);
         form.append("caption", $("caption").value);
         const sComment = $("comment").value.trim();
         if (sComment) form.append("comment", sComment);
-        form.append("video", file);
+        form.append(isImg ? "photo" : "video", file);
 
-        showStatus(`Sending the video to ${selPages.length} Page(s). Uploads run one at a time; keep this page open.`, true);
+        const endpoint = isImg ? "/api/photos/publish" : "/api/reels/publish";
+        showStatus(`Sending the ${isImg ? "photo" : "video"} to ${selPages.length} Page(s). Uploads run one at a time; keep this page open.`, true);
         const uploadController = new AbortController();
         const uploadTimeout = setTimeout(() => uploadController.abort(), 15 * 60 * 1000);
         let data;
         try {
-          data = await request("/api/reels/publish", {
+          data = await request(endpoint, {
             method: "POST",
             body: form,
             signal: uploadController.signal
@@ -472,12 +490,14 @@
           clearTimeout(uploadTimeout);
         }
 
-        showStatus(data.message + " " + (data.note || ""), data.ok);
+        showStatus((data.message || "Done.") + " " + (data.note || ""), data.ok);
         for (const item of data.results || []) {
-          const extra = item.videoId
-            ? "Video ID: " + item.videoId + formatCommentInfo(item)
+          const ok = item.status === "accepted" || item.status === "posted";
+          const idText = item.videoId ? "Video ID: " + item.videoId : (item.postId ? "Post ID: " + item.postId : (item.photoId ? "Photo ID: " + item.photoId : ""));
+          const extra = ok
+            ? idText + formatCommentInfo(item)
             : (item.error ? item.error + (item.metaError ? " — " + item.metaError : "") : "");
-          appendResultRow(item.pageName, item.status === "accepted" ? "Accepted by Meta" : "Failed", item.status === "accepted", extra);
+          appendResultRow(item.pageName, ok ? "Accepted by Meta" : "Failed", ok, extra);
         }
       } else {
         const count = Math.min(selPages.length, files.length);
@@ -485,6 +505,7 @@
         for (let i = 0; i < count; i++) {
           const page = selPages[i];
           const file = files[i];
+          const isImg = isImageItem(file.type, file.name);
           showStatus(`Sending ${file.name} to ${page.name} (${i + 1}/${count})...`, true);
           const form = new FormData();
           form.append("pageIds", JSON.stringify([page.id]));
@@ -492,13 +513,15 @@
           form.append("caption", $("caption").value);
           const mComment = $("comment").value.trim();
           if (mComment) form.append("comment", mComment);
-          form.append("video", file);
+          form.append(isImg ? "photo" : "video", file);
+          const endpoint = isImg ? "/api/photos/publish" : "/api/reels/publish";
           try {
-            const data = await request("/api/reels/publish", { method: "POST", body: form });
+            const data = await request(endpoint, { method: "POST", body: form });
             const item = (data.results && data.results[0]) || {};
-            if (item.status === "accepted" || data.ok) {
+            const idText = item.videoId ? "Video ID: " + item.videoId : (item.postId ? "Post ID: " + item.postId : (item.photoId ? "Photo ID: " + item.photoId : ""));
+            if (item.status === "accepted" || item.status === "posted" || data.ok) {
               okCount++;
-              appendResultRow(page.name, `Accepted (${file.name})`, true, (item.videoId ? "Video ID: " + item.videoId : "") + formatCommentInfo(item));
+              appendResultRow(page.name, `Accepted (${file.name})`, true, idText + formatCommentInfo(item));
             } else {
               appendResultRow(page.name, `Failed (${file.name})`, false, item.error || data.error || "Unknown error");
             }
@@ -506,7 +529,7 @@
             appendResultRow(page.name, `Failed (${file.name})`, false, err.message);
           }
         }
-        showStatus(`Done: ${okCount} of ${count} videos accepted by Meta.`, okCount > 0);
+        showStatus(`Done: ${okCount} of ${count} items accepted by Meta.`, okCount > 0);
       }
     } catch (error) {
       showStatus(error.message);
@@ -516,9 +539,8 @@
     }
   });
 
-  // Auto-check if redirected from edit.html with 15 rendered videos
+  // Auto-check if redirected from edit.html with 15 rendered items
   checkReceivedBatch(false);
 </script>
 </body>
 </html>
-```
