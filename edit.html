@@ -23,6 +23,8 @@ label{display:grid;gap:4px;font-size:14px}
 .row-label{display:flex;justify-content:space-between;align-items:center}
 .check-inline{display:flex;align-items:center;gap:8px;padding-top:18px}
 .check-inline input{width:auto}
+.check-inline-tight{display:flex;align-items:center;gap:8px;padding-top:2px}
+.check-inline-tight input{width:auto}
 input,textarea,select,button{font:inherit;color:inherit;width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
 input[type="color"]{padding:2px 4px;height:38px;cursor:pointer}
 button{background:var(--act);color:#fff;border:0;padding:10px 12px;cursor:pointer;font-weight:600}
@@ -42,11 +44,13 @@ a{color:var(--act)}
 .send-row{display:grid;gap:8px;grid-template-columns:1fr 120px;align-items:end}
 .rand-row{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
 @media (max-width:520px){.send-row{grid-template-columns:1fr}}
-.logo-sheet-box{border:1px dashed var(--line);border-radius:10px;padding:10px;display:grid;gap:8px;background:var(--bg)}
+.logo-sheet-box,.audio-zip-box{border:1px dashed var(--line);border-radius:10px;padding:10px;display:grid;gap:8px;background:var(--bg)}
 .sheet-opts{display:grid;gap:8px;grid-template-columns:90px 90px 1fr;align-items:center}
 @media (max-width:520px){.sheet-opts{grid-template-columns:1fr 1fr}.check-inline{grid-column:1/-1;padding-top:0}}
 .logo-preview{display:flex;flex-wrap:wrap;gap:6px}
 .logo-preview img{width:38px;height:38px;object-fit:contain;background:rgba(128,128,128,.12);border:1px solid var(--line);border-radius:6px;padding:2px}
+.audio-list{display:flex;flex-wrap:wrap;gap:6px;font-size:12px}
+.audio-chip{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 8px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #clips{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(215px,1fr))}
 .clip-card{border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:6px;background:var(--bg)}
 .clip-card.active{outline:2px solid var(--act)}
@@ -54,7 +58,7 @@ a{color:var(--act)}
 .clip-thumb{width:100%;max-width:150px;aspect-ratio:9/16;background:#000;border-radius:8px;justify-self:center;display:block;cursor:pointer}
 .color-row{display:grid;grid-template-columns:1fr 54px;gap:6px;align-items:center}
 .color-chip{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.25);vertical-align:middle;margin-right:4px}
-.clip-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:2px}
+.clip-actions{display:grid;template-columns:1fr 1fr;grid-template-columns:1fr 1fr;gap:6px;margin-top:2px}
 .clip-actions button{padding:8px 6px;font-size:13px}
 .section-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .section-head button{width:auto}
@@ -82,6 +86,13 @@ a{color:var(--act)}
     <div id="logoPreview" class="logo-preview"></div>
   </div>
 
+  <div class="audio-zip-box">
+    <label>Audio ZIP file (upload 1 .zip containing up to 15 .mp3 audio files — auto-extracts for all 15 videos)<input type="file" id="audioZip" accept=".zip,application/zip,application/x-zip-compressed"></label>
+    <label class="check-inline-tight"><input type="checkbox" id="replaceOrigAudio" checked><span>Silence original video sound &amp; replace all 15 with ZIP audio</span></label>
+    <div id="audioZipStatus" class="muted">No audio ZIP loaded yet.</div>
+    <div id="audioZipList" class="audio-list"></div>
+  </div>
+
   <div class="batch-controls">
     <div class="prefix-row">
       <label>File name prefix (4 letters + 1–15)<input type="text" id="namePrefix" maxlength="12" placeholder="abcd"></label>
@@ -94,7 +105,7 @@ a{color:var(--act)}
     <button id="applyAll" class="secondary" type="button">Apply captions &amp; +0.01 zoom to all 15</button>
     <button id="split" type="button">Generate 15 variations (video or photo)</button>
   </div>
-  <p id="msg" role="status" class="muted">Choose 1 video or 1 photo to begin. Upload a logo grid image to auto-cut different logos for all 15 items.</p>
+  <p id="msg" role="status" class="muted">Choose 1 video or 1 photo to begin. Upload a logo grid image or audio ZIP to auto-assign different logos and MP3s to all 15 items.</p>
 </section>
 
 <section id="editorSection">
@@ -113,6 +124,7 @@ a{color:var(--act)}
       <label>File name<input type="text" id="curName" value="reel" placeholder="abcd-01"></label>
       <input type="hidden" id="look"><span>Filters</span><div id="grid"></div>
       <label>Logo (bottom-right corner)<select id="curLogo"><option value="-1">None</option></select></label>
+      <label>Extracted ZIP audio<select id="curAudio"><option value="-1">None (use manual music or original)</option></select></label>
       <label><span class="row-label"><span>Zoom size</span><strong id="zoomVal">1.00x</strong></span><input type="range" id="zoomSize" min="1" max="2.0" step="0.01" value="1"></label>
       <label>Caption font style<select id="capFont"></select></label>
       <label>Caption color<input type="color" id="capColor" value="#ffffff"></label>
@@ -130,7 +142,7 @@ a{color:var(--act)}
         <label>Contrast<input type="range" id="contrast" min="50" max="150" value="100"></label>
         <label>Color strength<input type="range" id="sat" min="0" max="200" value="100"></label>
         <label>Original sound volume<input type="range" id="vol" min="0" max="100" value="100"></label>
-        <label>Music volume<input type="range" id="mvol" min="0" max="100" value="40"></label>
+        <label>Music / ZIP audio volume<input type="range" id="mvol" min="0" max="100" value="100"></label>
         <label>Title<input id="title" placeholder="Text at the top"></label>
         <label>Opening hook (first 3 seconds)<input id="hook" placeholder="Wait for the end"></label>
         <label><span>Punch-in zooms</span><input type="checkbox" id="zoom"></label>
@@ -164,6 +176,7 @@ a{color:var(--act)}
   <div id="clips"></div>
 </section>
 </main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
 const $=id=>document.getElementById(id), cv=$('c'), x=cv.getContext('2d');
 const v=document.createElement('video'); v.playsInline=true;
@@ -176,9 +189,10 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let hp, comp, file=null, customLogo=null, busy=false, ac, out, vGain, mGain;
 let asr, clips=[], activeClip=null, fileName='reel', isRecording=false;
 let sheetSourceImg=null, cutLogos=[], cutLogoImgs=[];
+let zipAudios=[], manualMusicUrl=null;
 let mediaType=null, sourceImg=null;
 const say=t=>$('msg').textContent=t;
-const lock=on=>{busy=on; ['split','applyAll','sendToFb','randFonts','randColors','randFilters','speech','make','auto','play','save','video'].forEach(i=>{if($(i))$(i).disabled=on})};
+const lock=on=>{busy=on; ['split','applyAll','sendToFb','randFonts','randColors','randFilters','speech','make','auto','play','save','video','audioZip'].forEach(i=>{if($(i))$(i).disabled=on})};
 
 const isImage=()=>mediaType==='image';
 const isVideo=()=>mediaType==='video';
@@ -247,6 +261,124 @@ captionFonts.forEach(f=>{
   opt.value=f.css; opt.textContent=f.label;
   $('capFont').append(opt);
 });
+
+// ZIP Audio extraction
+function refreshAudioSelect(){
+  const sel=$('curAudio');
+  const prev=sel.value;
+  sel.textContent='';
+  const noneOpt=document.createElement('option');
+  noneOpt.value='-1'; noneOpt.textContent='None (use manual music or original)';
+  sel.append(noneOpt);
+  zipAudios.forEach((a,i)=>{
+    const opt=document.createElement('option');
+    opt.value=String(i); opt.textContent=`${i+1}. ${a.name}`;
+    sel.append(opt);
+  });
+  if([...sel.options].some(o=>o.value===prev)) sel.value=prev;
+  else sel.value=zipAudios.length?'0':'-1';
+}
+
+function applyMusicSource(audioIdx){
+  if(audioIdx>=0 && zipAudios[audioIdx]){
+    if(music.src!==zipAudios[audioIdx].url) music.src=zipAudios[audioIdx].url;
+  }else if(manualMusicUrl){
+    if(music.src!==manualMusicUrl) music.src=manualMusicUrl;
+  }else{
+    music.removeAttribute('src');
+    music.load();
+  }
+}
+
+$('audioZip').onchange=async e=>{
+  const f=e.target.files[0];
+  if(!f) return;
+  if(typeof JSZip==='undefined'){
+    $('audioZipStatus').textContent='JSZip library could not load. Check your internet connection.';
+    return say('JSZip library failed to load.');
+  }
+  lock(true);
+  $('audioZipStatus').textContent='Extracting audio files from ZIP...';
+  $('audioZipList').textContent='';
+  say('Extracting MP3 files from '+f.name+'...');
+  try{
+    zipAudios.forEach(a=>{try{URL.revokeObjectURL(a.url)}catch{}});
+    zipAudios=[];
+    const buf=await f.arrayBuffer();
+    const zip=await JSZip.loadAsync(buf);
+    const audioExt=/\.(mp3|wav|ogg|m4a|aac|flac)$/i;
+    const entries=[];
+    zip.forEach((path,entry)=>{
+      if(!entry.dir && !path.includes('__MACOSX') && audioExt.test(entry.name)){
+        entries.push(entry);
+      }
+    });
+    entries.sort((a,b)=>a.name.localeCompare(b.name, undefined, {numeric:true, sensitivity:'base'}));
+    for(const entry of entries){
+      const rawBlob=await entry.async('blob');
+      const ext=(entry.name.match(/\.[^.]+$/)||['.mp3'])[0].toLowerCase();
+      const mime=ext==='.wav'?'audio/wav':ext==='.ogg'?'audio/ogg':ext==='.m4a'?'audio/mp4':ext==='.aac'?'audio/aac':'audio/mpeg';
+      const blob=rawBlob.type?rawBlob:new Blob([rawBlob],{type:mime});
+      const url=URL.createObjectURL(blob);
+      const shortName=entry.name.split('/').pop();
+      zipAudios.push({name:shortName, url});
+      const chip=document.createElement('span');
+      chip.className='audio-chip';
+      chip.textContent=`${zipAudios.length}. ${shortName}`;
+      $('audioZipList').append(chip);
+    }
+    refreshAudioSelect();
+    if(zipAudios.length){
+      if($('replaceOrigAudio').checked){
+        $('mute').checked=true;
+        $('mvol').value=100;
+      }
+      if(clips.length){
+        clips.forEach((c,i)=>{
+          c.audioIdx=i%zipAudios.length;
+          syncCardUI(c);
+        });
+        if(activeClip){
+          $('curAudio').value=String(activeClip.audioIdx);
+          applyMusicSource(activeClip.audioIdx);
+        }
+      }else{
+        $('curAudio').value='0';
+        applyMusicSource(0);
+      }
+      $('audioZipStatus').textContent=`Extracted ${zipAudios.length} audio file(s). Assigned across all 15 variations.`;
+      say(`Extracted ${zipAudios.length} audio file(s) from ZIP.${$('replaceOrigAudio').checked?' Original video audio silenced.':''}`);
+    }else{
+      $('audioZipStatus').textContent='No .mp3/.wav/.ogg/.m4a files found inside that ZIP.';
+      say('No audio files found inside the ZIP.');
+    }
+  }catch(err){
+    $('audioZipStatus').textContent='Could not read ZIP: '+err.message;
+    say('ZIP extraction failed: '+err.message);
+  }finally{
+    lock(false);
+  }
+};
+
+$('replaceOrigAudio').onchange=()=>{
+  if($('replaceOrigAudio').checked && zipAudios.length){
+    $('mute').checked=true;
+    $('mvol').value=100;
+    say('Original video audio silenced. All 15 items will use their extracted ZIP MP3.');
+  }else if(!$('replaceOrigAudio').checked){
+    $('mute').checked=false;
+    say('Original video audio unmuted.');
+  }
+};
+
+$('curAudio').onchange=()=>{
+  const idx=+$('curAudio').value;
+  if(activeClip){
+    activeClip.audioIdx=idx;
+    syncCardUI(activeClip);
+  }
+  applyMusicSource(idx);
+};
 
 // Temporary browser-only IndexedDB handoff to index.html (no server database)
 function openHandoffDB(){
@@ -451,7 +583,7 @@ $('video').onchange=e=>{
       $('start').value=0; $('end').value=5;
       updateSendButtonLabel();
       draw();
-      say('Photo loaded. Upload your logo grid if needed, then tap "Generate 15 variations (video or photo)".');
+      say('Photo loaded. Upload your logo grid or audio ZIP if needed, then tap "Generate 15 variations (video or photo)".');
     };
     sourceImg.src=URL.createObjectURL(file);
   }else{
@@ -462,7 +594,7 @@ $('video').onchange=e=>{
     v.onloadedmetadata=()=>{
       $('start').value=0; $('end').value=v.duration.toFixed(1); v.currentTime=0.05;
       updateSendButtonLabel();
-      say('Video loaded. Upload your logo grid if needed, then tap "Generate 15 variations (video or photo)".');
+      say('Video loaded. Upload your logo grid or audio ZIP if needed, then tap "Generate 15 variations (video or photo)".');
     };
   }
 };
@@ -472,7 +604,16 @@ $('logo').onchange=e=>{
   customLogo.onload=()=>{draw(); if(clips.length) drawAllThumbs()};
   customLogo.src=URL.createObjectURL(f);
 };
-$('music').onchange=e=>{const f=e.target.files[0]; if(f) music.src=URL.createObjectURL(f)};
+$('music').onchange=e=>{
+  const f=e.target.files[0];
+  if(f){
+    if(manualMusicUrl) try{URL.revokeObjectURL(manualMusicUrl)}catch{}
+    manualMusicUrl=URL.createObjectURL(f);
+    if(!zipAudios.length || +$('curAudio').value===-1){
+      music.src=manualMusicUrl;
+    }
+  }
+};
 v.onseeked=()=>{draw(); if(!isRecording && clips.length) drawAllThumbs()};
 ['look','hook','zoom','fit','bright','contrast','sat','title','color','caps','capColor'].forEach(i=>$(i).oninput=()=>{
   if(activeClip){
@@ -624,6 +765,7 @@ function syncCardUI(c){
   if(document.activeElement!==c.ui.nameInput) c.ui.nameInput.value=c.name;
   c.ui.filterSel.value=c.lookName;
   c.ui.logoSel.value=String(c.logoIdx??-1);
+  if(c.ui.audioSel) c.ui.audioSel.value=String(c.audioIdx??-1);
   c.ui.fontSel.value=c.capFont;
   if(document.activeElement!==c.ui.colorInput) c.ui.colorInput.value=c.capColor;
   if(document.activeElement!==c.ui.zoomInput) c.ui.zoomInput.value=c.zoom;
@@ -860,10 +1002,13 @@ async function recordCurrentToBlob(){
   const parts=keepParts();
   if(!parts.length) throw new Error('Nothing left to play. Check Start, End and Remove parts.');
   audioSetup();
-  vGain.gain.value=$('mute').checked?0:$('vol').value/100;
+  const muteOrig=$('mute').checked || ($('replaceOrigAudio').checked && +$('curAudio').value>=0);
+  vGain.gain.value=muteOrig?0:$('vol').value/100;
   mGain.gain.value=$('mvol').value/100;
   vGain.disconnect(); hp.frequency.value=90;
   if($('clean').checked) vGain.connect(hp); else {vGain.connect(out); vGain.connect(ac.destination)}
+
+  applyMusicSource(+$('curAudio').value);
 
   const type=['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
   const stream=cv.captureStream(24);
@@ -915,9 +1060,13 @@ async function run(record){
         return;
       }
       const parts=keepParts(); if(!parts.length) return say('Nothing left to play. Check Start, End and Remove parts.');
-      audioSetup(); vGain.gain.value=$('mute').checked?0:$('vol').value/100; mGain.gain.value=$('mvol').value/100;
+      audioSetup();
+      const muteOrig=$('mute').checked || ($('replaceOrigAudio').checked && +$('curAudio').value>=0);
+      vGain.gain.value=muteOrig?0:$('vol').value/100;
+      mGain.gain.value=$('mvol').value/100;
       vGain.disconnect(); hp.frequency.value=90;
       if($('clean').checked) vGain.connect(hp); else {vGain.connect(out); vGain.connect(ac.destination)}
+      applyMusicSource(+$('curAudio').value);
       music.currentTime=0; beat=-1;
       isRecording=true;
       say('Previewing.');
@@ -1051,6 +1200,26 @@ function renderClips(){
     logoLabel.append(logoSel);
     card.append(logoLabel);
 
+    const audioLabel=document.createElement('label');
+    audioLabel.textContent='Audio (from ZIP)';
+    const audioSel=document.createElement('select');
+    const noAudioOpt=document.createElement('option');
+    noAudioOpt.value='-1'; noAudioOpt.textContent='None / original';
+    if(c.audioIdx===-1) noAudioOpt.selected=true;
+    audioSel.append(noAudioOpt);
+    zipAudios.forEach((a,ai)=>{
+      const opt=document.createElement('option');
+      opt.value=String(ai); opt.textContent=`${ai+1}. ${a.name}`;
+      if(c.audioIdx===ai) opt.selected=true;
+      audioSel.append(opt);
+    });
+    audioSel.onchange=()=>{
+      c.audioIdx=+audioSel.value;
+      if(activeClip===c){$('curAudio').value=String(c.audioIdx); applyMusicSource(c.audioIdx)}
+    };
+    audioLabel.append(audioSel);
+    card.append(audioLabel);
+
     const fontLabel=document.createElement('label');
     fontLabel.textContent='Caption font';
     const fontSel=document.createElement('select');
@@ -1129,7 +1298,7 @@ function renderClips(){
     actions.append(editBtn,exportBtn);
     card.append(actions);
 
-    c.ui={card, headLeft, headMeta, nameInput, filterSel, logoSel, fontSel, colorInput, zoomInput, zoomText, capInput};
+    c.ui={card, headLeft, headMeta, nameInput, filterSel, logoSel, audioSel, fontSel, colorInput, zoomInput, zoomText, capInput};
     $('clips').append(card);
   });
 }
@@ -1183,6 +1352,11 @@ $('split').onclick=async()=>{
   const randColors=shuffle(captionColors);
   const randFonts=Array.from({length:15},()=>captionFonts[Math.floor(Math.random()*captionFonts.length)].css);
 
+  if(zipAudios.length && $('replaceOrigAudio').checked){
+    $('mute').checked=true;
+    $('mvol').value=100;
+  }
+
   const dur=isImage()?5:(v.duration||5);
   $('start').value=0; $('end').value=dur.toFixed(1); $('cuts').value='';
   clips=Array.from({length:15},(_,i)=>{
@@ -1201,6 +1375,7 @@ $('split').onclick=async()=>{
       capColor:randColors[i%randColors.length],
       capFont:randFonts[i],
       logoIdx:cutLogos.length ? (i%cutLogos.length) : -1,
+      audioIdx:zipAudios.length ? (i%zipAudios.length) : -1,
       thumb:null,
       ui:null
     };
@@ -1211,7 +1386,7 @@ $('split').onclick=async()=>{
   renderClips();
   await load(clips[0],false);
   $('clipsSection').scrollIntoView({behavior:'smooth',block:'start'});
-  say(`Generated 15 ${mediaNounPlural()} (${prefix}-01 to ${prefix}-15) with random caption fonts & colors and +0.01x zoom steps.`);
+  say(`Generated 15 ${mediaNounPlural()} (${prefix}-01 to ${prefix}-15) with random caption fonts & colors, +0.01x zoom steps${zipAudios.length?`, and ${zipAudios.length} extracted ZIP audio(s)`:''}.`);
 };
 
 async function load(c,scrollToEditor){
@@ -1228,6 +1403,8 @@ async function load(c,scrollToEditor){
   $('capColor').value=c.capColor||'#ffffff';
   $('capFont').value=c.capFont||captionFonts[0].css;
   $('curLogo').value=String(c.logoIdx??-1);
+  $('curAudio').value=String(c.audioIdx??-1);
+  applyMusicSource(c.audioIdx??-1);
   fileName=c.name;
   $('curName').value=c.name;
   $('editorTitle').textContent=`Edit 1 ${mediaNoun()}: `+(c.name||'reel');
@@ -1236,7 +1413,8 @@ async function load(c,scrollToEditor){
   clips.forEach(item=>item.ui && item.ui.card.classList.toggle('active', item===c));
   await seek(0.05);
   const logoName = (c.logoIdx>=0 && cutLogos[c.logoIdx]) ? cutLogos[c.logoIdx].name : 'No logo';
-  say('Editing '+c.name+' ('+c.lookName+', '+Number(c.zoom).toFixed(2)+'x, '+logoName+').');
+  const audioName = (c.audioIdx>=0 && zipAudios[c.audioIdx]) ? zipAudios[c.audioIdx].name : 'No ZIP audio';
+  say('Editing '+c.name+' ('+c.lookName+', '+Number(c.zoom).toFixed(2)+'x, '+logoName+', '+audioName+').');
   if(scrollToEditor) $('editorSection').scrollIntoView({behavior:'smooth',block:'start'});
 }
 
