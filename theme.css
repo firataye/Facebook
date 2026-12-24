@@ -1,0 +1,24 @@
+:root{--bg:#eef2f7;--panel:#fff;--ink:#10213a;--sub:#56657c;--line:#d3dce8;--act:#1459d9;--soft:#e8f0fd;--ok:#12663b;--okbg:#e5f5ec;--bad:#a11d2b;--badbg:#fdecee;color-scheme:light;background:var(--bg);color:var(--ink);font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1726;--panel:#172236;--ink:#e9eff8;--sub:#a3b1c6;--line:#31415c;--act:#3f7cf0;--soft:#203252;--ok:#8fe0b2;--okbg:#14382a;--bad:#ffabb3;--badbg:#431d27;color-scheme:dark}}
+body{background:var(--bg);color:var(--ink);line-height:1.55;-webkit-font-smoothing:antialiased}
+h1,h2{letter-spacing:-.015em;line-height:1.2;text-wrap:balance}
+a{color:var(--act);text-underline-offset:3px}
+.card,section{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 3px #0b1a3314}
+.topline,.topbar{border-bottom:3px solid var(--act);padding-bottom:12px}
+input,select,textarea{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px}
+input:hover,select:hover,textarea:hover{border-color:var(--act)}
+:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+button,.btn-link{border-radius:8px;min-height:42px;transition:filter .15s}
+button:not(:disabled):hover,.btn-link:hover{filter:brightness(1.1)}
+.primary,.accent,button.fb-btn{background:var(--act);color:#fff}
+.secondary,.page-tools button{background:var(--soft);color:var(--ink)}
+button.secondary{background:var(--soft);border:1px solid var(--line)}
+.muted,.hint{color:var(--sub);opacity:1}
+.page,.batch-item,.result,.clip-card{background:var(--panel);border-color:var(--line)}
+.page:has(input:checked){background:var(--soft);border-color:var(--act)}
+.batch-banner{background:var(--bg);border-color:var(--line)}
+.pill,#status.good{background:var(--okbg);color:var(--ok)}
+#status.bad{background:var(--badbg);color:var(--bad)}
+.ok{color:var(--ok)}.fail{color:var(--bad)}
+.warning{background:var(--soft);color:var(--ink);border-left:4px solid var(--act)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
