@@ -31,10 +31,14 @@ button:disabled{opacity:.55}
   <button id="connect" type="button">Connect Facebook</button>
 
   <section id="composer" hidden>
-    <label for="page">Page</label>
-    <select id="page"></select>
+    <label for="page">Pages (hold to choose more than one)</label>
+    <select id="page" multiple></select>
+    <label for="file">Video or photo (leave empty for a text post)</label>
+    <input id="file" type="file" accept="video/*,image/jpeg,image/png,image/webp">
     <label for="message">Post</label>
     <textarea id="message" placeholder="Write something..."></textarea>
+    <label for="comment">First comment on a video or photo (optional)</label>
+    <input id="comment">
     <button id="post" type="button">Publish</button>
     <button id="disconnect" class="plain" type="button">Disconnect on this device</button>
   </section>
@@ -51,11 +55,12 @@ if (BACKEND_URL) { $("apiBase").hidden = true; document.querySelector('label[for
 const base = () => $("apiBase").value.trim().replace(/\/+$/, "");
 
 async function api(path, body) {
-  const r = await fetch(base() + path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...body, session: localStorage.getItem("fb_session") })
-  });
+  const headers = { Authorization: "Bearer " + localStorage.getItem("fb_session") };
+  if (body && !(body instanceof FormData)) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(body);
+  }
+  const r = await fetch(base() + path, { method: body ? "POST" : "GET", headers, body });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || "Server error " + r.status);
   return data;
@@ -65,7 +70,7 @@ async function loadPages() {
   if (!localStorage.getItem("fb_session") || !base()) return;
   try {
     say("Loading your Pages...");
-    const { pages } = await api("/api/connect/pages", {});
+    const { pages } = await api("/api/pages");
     $("page").replaceChildren(...pages.map((p) => new Option(p.name, p.id)));
     $("composer").hidden = false;
     $("connect").textContent = "Reconnect or add Pages";
@@ -82,14 +87,30 @@ $("connect").onclick = () => {
 };
 
 $("post").onclick = async () => {
-  const message = $("message").value.trim();
-  if (!message) return say("Write something first.");
+  const ids = [...$("page").selectedOptions].map((o) => o.value);
+  const text = $("message").value.trim();
+  const file = $("file").files[0];
+  if (!ids.length) return say("Choose a Page.");
+  if (!file && !text) return say("Write something or choose a file.");
   $("post").disabled = true;
-  say("Publishing...");
+  say("Publishing... keep this page open.");
   try {
-    const { id } = await api("/api/connect/post", { pageId: $("page").value, message });
-    $("message").value = "";
-    say("Published. Post ID: " + id);
+    let results = [];
+    if (file) {
+      const photo = file.type.startsWith("image/");
+      const form = new FormData();
+      form.append("pageIds", JSON.stringify(ids));
+      form.append("caption", text);
+      form.append("comment", $("comment").value.trim());
+      form.append(photo ? "photo" : "video", file);
+      results = (await api(photo ? "/api/photos/publish" : "/api/reels/publish", form)).results;
+    } else {
+      for (const pageId of ids) {
+        results.push(...(await api("/api/text/publish", { pageId, message: text })).results);
+      }
+    }
+    say(results.map((x) => x.pageName + ": " + (x.status === "accepted" ? "accepted by Facebook" : x.error) +
+      (x.commentStatus === "failed" ? " (comment failed)" : "")).join(". "));
   } catch (e) { say(e.message + " Check your Page before trying again."); }
   $("post").disabled = false;
 };

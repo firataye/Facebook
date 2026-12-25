@@ -1,11 +1,11 @@
 // One-click Facebook connect. No database. Needs Node 18+ and express.
-// In server.js, ABOVE your other routes:  app.use(require("./fb-connect"));
-const express = require("express");
-const crypto = require("crypto");
+// Used by server.js
+import express from "express";
+import crypto from "node:crypto";
 const router = express.Router();
 
 const { FB_APP_ID, FB_APP_SECRET, FB_CONFIG_ID, BACKEND_URL, FRONTEND_URL, SESSION_SECRET } = process.env;
-const V = "v26.0";
+const V = process.env.META_API_VERSION || "v27.0";
 const GRAPH = `https://graph.facebook.com/${V}`;
 const clean = (u) => (u || "").replace(/\/+$/, "");
 const redirectUri = `${clean(BACKEND_URL)}/api/connect/callback`;
@@ -36,9 +36,6 @@ router.use("/api/connect", (req, res, next) => {
   if (!FB_APP_ID || !FB_APP_SECRET || !FB_CONFIG_ID || !BACKEND_URL || !FRONTEND_URL || !SESSION_SECRET) {
     return res.status(500).json({ error: "Facebook connect is not set up on the server." });
   }
-  res.set("Access-Control-Allow-Origin", new URL(FRONTEND_URL).origin);
-  res.set("Access-Control-Allow-Headers", "Content-Type");
-  if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
 });
 
@@ -56,7 +53,7 @@ router.get("/api/connect/callback", async (req, res) => {
     const app = { client_id: FB_APP_ID, client_secret: FB_APP_SECRET };
     const short = await graph(`${GRAPH}/oauth/access_token?` + new URLSearchParams({ ...app, redirect_uri: redirectUri, code: req.query.code }));
     const long = await graph(`${GRAPH}/oauth/access_token?` + new URLSearchParams({ ...app, grant_type: "fb_exchange_token", fb_exchange_token: short.access_token }));
-    const list = await graph(`${GRAPH}/me/accounts?` + new URLSearchParams({ fields: "id,name,access_token", limit: "100", access_token: long.access_token }));
+    const list = await graph(`${GRAPH}/me/accounts?` + new URLSearchParams({ fields: "id,name,access_token", limit: "30", access_token: long.access_token }));
     const pages = list.data.map((p) => ({ id: p.id, name: p.name, token: p.access_token }));
     if (!pages.length) return back({ error: "No Pages were shared. Connect again and select a Page." });
     back({ session: seal({ pages, exp: Date.now() + 55 * 24 * 3600e3 }), nonce });
@@ -66,26 +63,9 @@ router.get("/api/connect/callback", async (req, res) => {
   }
 });
 
-const json = express.json({ limit: "200kb" });
-function session(req, res, next) {
-  try { req.fb = open(req.body.session); next(); }
-  catch { res.status(401).json({ error: "Please connect Facebook again." }); }
+export function readSession(text) {
+  if (!SESSION_SECRET) throw new Error("not set up");
+  return open(text).pages.map((p) => ({ id: p.id, name: p.name, accessToken: p.token }));
 }
 
-router.post("/api/connect/pages", json, session, (req, res) => {
-  res.json({ pages: req.fb.pages.map(({ id, name }) => ({ id, name })) });
-});
-
-router.post("/api/connect/post", json, session, async (req, res) => {
-  const page = req.fb.pages.find((p) => p.id === req.body.pageId);
-  const message = String(req.body.message || "").trim();
-  if (!page || !message) return res.status(400).json({ error: "Choose a Page and write a message." });
-  try {
-    const data = await graph(`${GRAPH}/${page.id}/feed`, { method: "POST", body: new URLSearchParams({ message, access_token: page.token }) });
-    res.json({ id: data.id });
-  } catch (e) {
-    res.status(502).json({ error: e.message });
-  }
-});
-
-module.exports = router;
+export default router;
