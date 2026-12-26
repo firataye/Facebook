@@ -20,7 +20,6 @@ if (!ADMIN_PASSWORD || ADMIN_PASSWORD.length < 24) {
   process.exit(1);
 }
 
-// PAGES_JSON is now optional: it is only for your own password dashboard.
 function parsePages() {
   let pages;
   try {
@@ -108,7 +107,6 @@ const uploadPhoto = multer({
   }
 });
 
-// Accepts your admin password (your Pages) or a Facebook login (that user's Pages).
 function requireUser(req, res, next) {
   const auth = req.get("authorization") || "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
@@ -125,6 +123,12 @@ function requireUser(req, res, next) {
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function normalizeCommentCount(value) {
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isFinite(parsed) || parsed < 1) return 1;
+  return Math.min(parsed, 10000);
+}
 
 async function readMetaResponse(response) {
   const text = await response.text();
@@ -150,8 +154,8 @@ async function metaPost(url, options = {}) {
   return readMetaResponse(response);
 }
 
-// Posts a first comment to the published Reel or Photo with short retries.
-async function postCommentToObject({ page, objectId, comment, initialDelays = [5000, 10000, 15000] }) {
+// Posts one comment with short retries.
+async function postComment({ page, objectId, comment, initialDelays = [5000, 10000, 15000] }) {
   let lastError = null;
 
   for (const delay of initialDelays) {
@@ -161,7 +165,7 @@ async function postCommentToObject({ page, objectId, comment, initialDelays = [5
       commentUrl.searchParams.set("access_token", page.accessToken);
       commentUrl.searchParams.set("message", comment);
       const data = await metaPost(commentUrl);
-      return { commentStatus: "posted", commentId: data?.id ? String(data.id) : undefined };
+      return { ok: true, commentId: data?.id ? String(data.id) : undefined };
     } catch (error) {
       lastError = error;
       console.warn(`Comment attempt failed for Page ${page.id} object ${objectId}:`, error.meta || error.message);
@@ -169,13 +173,50 @@ async function postCommentToObject({ page, objectId, comment, initialDelays = [5
   }
 
   return {
-    commentStatus: "failed",
-    commentError: lastError?.meta?.error?.error_user_msg || lastError?.message || "Could not post comment."
+    ok: false,
+    error: lastError?.meta?.error?.error_user_msg || lastError?.message || "Could not post comment."
   };
 }
 
-async function publishReelToPage({ page, file, caption, title, comment }) {
-  // Phase 1: create an upload session.
+// Duplicates the same comment `commentCount` times on one published object.
+async function postCommentsToObject({ page, objectId, comment, commentCount = 1, initialDelays = [5000, 10000, 15000] }) {
+  const total = normalizeCommentCount(commentCount);
+  const gapMs = Number(process.env.COMMENT_REPEAT_DELAY_MS || 1500);
+  let postedCount = 0;
+  let lastCommentId;
+  let lastError;
+
+  for (let i = 0; i < total; i++) {
+    const delays = i === 0 ? initialDelays : [gapMs];
+    const res = await postComment({ page, objectId, comment, initialDelays: delays });
+    if (res.ok) {
+      postedCount++;
+      if (res.commentId) lastCommentId = res.commentId;
+    } else {
+      lastError = res.error;
+      break;
+    }
+  }
+
+  if (postedCount === 0) {
+    return {
+      commentStatus: "failed",
+      commentCount: total,
+      commentsPosted: 0,
+      commentError: lastError || "Could not post comment."
+    };
+  }
+
+  return {
+    commentStatus: postedCount === total ? "posted" : "partial",
+    commentCount: total,
+    commentsPosted: postedCount,
+    commentId: lastCommentId,
+    ...(lastError ? { commentError: lastError } : {})
+  };
+}
+
+async function publishReelToPage({ page, file, caption, title, comment, commentCount }) {
   const startUrl = new URL(`https://graph.facebook.com/${API_VERSION}/${page.id}/video_reels`);
   startUrl.searchParams.set("upload_phase", "start");
   startUrl.searchParams.set("access_token", page.accessToken);
@@ -185,7 +226,6 @@ async function publishReelToPage({ page, file, caption, title, comment }) {
     throw new Error("Meta did not return both video_id and upload_url.");
   }
 
-  // Phase 2: upload the bytes.
   const uploadResponse = await fetch(started.upload_url, {
     method: "POST",
     headers: {
@@ -200,7 +240,6 @@ async function publishReelToPage({ page, file, caption, title, comment }) {
   const uploaded = await readMetaResponse(uploadResponse);
   if (uploaded.success === false) throw new Error("Meta did not confirm the video upload.");
 
-  // Phase 3: publish.
   const finishUrl = new URL(`https://graph.facebook.com/${API_VERSION}/${page.id}/video_reels`);
   finishUrl.searchParams.set("video_id", String(started.video_id));
   finishUrl.searchParams.set("upload_phase", "finish");
@@ -212,14 +251,15 @@ async function publishReelToPage({ page, file, caption, title, comment }) {
   const finished = await metaPost(finishUrl);
   const videoId = String(started.video_id);
 
-  // Phase 4 (optional): first comment.
   let commentResult = { commentStatus: "skipped" };
-  if (comment) commentResult = await postCommentToObject({ page, objectId: videoId, comment });
+  if (comment) {
+    commentResult = await postCommentsToObject({ page, objectId: videoId, comment, commentCount });
+  }
 
   return { videoId, accepted: finished.success !== false, metaResponse: finished, ...commentResult };
 }
 
-async function publishPhotoToPage({ page, file, caption, title, comment }) {
+async function publishPhotoToPage({ page, file, caption, title, comment, commentCount }) {
   const form = new FormData();
   form.append("access_token", page.accessToken);
   form.append("published", "true");
@@ -234,13 +274,18 @@ async function publishPhotoToPage({ page, file, caption, title, comment }) {
 
   let commentResult = { commentStatus: "skipped" };
   if (comment && (postId || photoId)) {
-    commentResult = await postCommentToObject({ page, objectId: postId || photoId, comment, initialDelays: [2000, 5000] });
+    commentResult = await postCommentsToObject({
+      page,
+      objectId: postId || photoId,
+      comment,
+      commentCount,
+      initialDelays: [2000, 5000]
+    });
   }
 
   return { photoId, postId, accepted: Boolean(photoId || postId), metaResponse: published, ...commentResult };
 }
 
-// Shared by the Reel and photo routes.
 function publishRoute(kind, publish) {
   return async (req, res) => {
     if (!req.file) return res.status(400).json({ error: `Select a ${kind} file first.` });
@@ -264,12 +309,13 @@ function publishRoute(kind, publish) {
     const caption = String(req.body.caption || "").trim().slice(0, 2200);
     const title = String(req.body.title || "").trim().slice(0, 255);
     const comment = String(req.body.comment || "").trim().slice(0, 2200);
+    const commentCount = normalizeCommentCount(req.body.commentCount);
     const results = [];
 
     for (const page of selected) {
       const who = { pageId: String(page.id), pageName: page.name };
       try {
-        const result = await publish({ page, file: req.file, caption, title, comment });
+        const result = await publish({ page, file: req.file, caption, title, comment, commentCount });
         results.push({ ...who, ...result, status: "accepted" });
       } catch (error) {
         console.error(`${kind} publish failed for Page ${page.id}:`, error.meta || error.message);
