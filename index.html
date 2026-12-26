@@ -25,6 +25,9 @@
     .secondary{background:#eaf2ff;color:#1458ad;white-space:nowrap}
     .line{display:flex;gap:9px}
     .line input{min-width:0;flex:1}
+    .comment-row{display:flex;gap:9px;align-items:flex-end;flex-wrap:wrap}
+    .comment-row .grow{flex:1;min-width:200px}
+    .comment-row .count-box{width:130px;flex:none}
     .hint{font-size:12px;color:#718096;line-height:1.5;margin:6px 0}
     .pages-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:22px}
     .pages-head label{margin:0}
@@ -96,10 +99,16 @@
         <button class="secondary" id="clearBatch" type="button" style="padding:6px 10px;font-size:12px">Clear batch</button>
       </div>
       <p class="hint" style="margin:0">Each video or photo is matched in order to each selected Facebook Page (#1 → Page 1, #2 → Page 2, etc.). No database used — files stay only in this browser until published.</p>
-      <div class="line" style="align-items:stretch">
-        <textarea id="batchComment" rows="2" maxlength="2200" placeholder="Optional first comment for all 15 items..." style="min-height:48px"></textarea>
+      <div class="comment-row">
+        <div class="grow">
+          <textarea id="batchComment" rows="2" maxlength="2200" placeholder="Optional first comment for all 15 items..." style="min-height:48px"></textarea>
+        </div>
+        <div class="count-box">
+          <input id="batchCommentCount" type="number" min="1" max="10000" value="1" title="How many times to duplicate this comment per post">
+        </div>
         <button class="secondary" id="applyBatchComment" type="button">Apply to all</button>
       </div>
+      <p class="hint" style="margin:0">Number box = how many times to post the same comment on each video/photo (e.g. 2, 3, or 1000).</p>
       <div id="batchList" class="batch-list"></div>
       <button class="accent" id="publishBatch" type="button">Publish all 15 unique items to selected Pages</button>
     </div>
@@ -118,6 +127,10 @@
 
       <label for="comment">First comment (optional)</label>
       <textarea id="comment" maxlength="2200" placeholder="Write a first comment to post automatically after publishing..."></textarea>
+
+      <label for="commentCount">How many times to duplicate comment (per video/post)</label>
+      <input id="commentCount" type="number" min="1" max="10000" value="1" placeholder="1">
+      <p class="hint">Enter 1 for a single comment, 2 for two duplicate comments, 3 for three, or up to 1000+.</p>
 
       <button class="primary" id="publish" type="button">Publish to selected Pages</button>
     </details>
@@ -141,13 +154,19 @@
   const publishButton = $("publish");
   const publishBatchButton = $("publishBatch");
 
-  let receivedItems = []; // Array of { name, title, caption, blob, mimeType, fileName }
+  let receivedItems = []; // Array of { name, title, caption, comment, commentCount, blob, mimeType, fileName }
 
   apiBase.value = localStorage.getItem("reels_api_base") || "";
 
   function isImageItem(mimeType, fileName) {
     if (mimeType && mimeType.startsWith("image/")) return true;
     return /\.(jpe?g|png|webp|gif)$/i.test(fileName || "");
+  }
+
+  function parseCommentCount(val) {
+    const n = parseInt(val, 10);
+    if (!Number.isFinite(n) || n < 1) return 1;
+    return Math.min(n, 10000);
   }
 
   // Temporary browser-only IndexedDB handoff (no server database)
@@ -311,11 +330,28 @@
       cInput.oninput = () => { item.caption = cInput.value; };
       row.append(cInput);
 
+      const cmRow = document.createElement("div");
+      cmRow.className = "comment-row";
+      cmRow.style.alignItems = "stretch";
+
       const cmInput = document.createElement("textarea");
+      cmInput.className = "grow";
       cmInput.placeholder = "First comment (optional)...";
       cmInput.value = item.comment || "";
       cmInput.oninput = () => { item.comment = cmInput.value; };
-      row.append(cmInput);
+
+      const cmCount = document.createElement("input");
+      cmCount.type = "number";
+      cmCount.min = "1";
+      cmCount.max = "10000";
+      cmCount.className = "count-box";
+      cmCount.title = "Repeat comment times";
+      cmCount.placeholder = "Times";
+      cmCount.value = item.commentCount || 1;
+      cmCount.oninput = () => { item.commentCount = parseCommentCount(cmCount.value); };
+
+      cmRow.append(cmInput, cmCount);
+      row.append(cmRow);
 
       list.append(row);
     });
@@ -336,9 +372,13 @@
 
   $("applyBatchComment").addEventListener("click", () => {
     const val = $("batchComment").value;
-    receivedItems.forEach(item => { item.comment = val; });
+    const countVal = parseCommentCount($("batchCommentCount").value);
+    receivedItems.forEach(item => {
+      item.comment = val;
+      item.commentCount = countVal;
+    });
     renderBatchList();
-    showStatus("Applied first comment to all " + receivedItems.length + " items.", true);
+    showStatus(`Applied first comment (x${countVal}) to all ${receivedItems.length} items.`, true);
   });
 
   $("clearBatch").addEventListener("click", async () => {
@@ -388,7 +428,10 @@
 
   function formatCommentInfo(item) {
     if (!item || !item.commentStatus || item.commentStatus === "skipped") return "";
-    if (item.commentStatus === "posted") return " · Comment posted" + (item.commentId ? " (ID: " + item.commentId + ")" : "");
+    if (item.commentStatus === "posted") {
+      const countText = item.commentCount > 1 ? ` x${item.commentCount}` : "";
+      return ` · Comment posted${countText}` + (item.commentId ? " (ID: " + item.commentId + ")" : "");
+    }
     return " · Comment failed: " + (item.commentError || "Unknown error");
   }
 
@@ -447,7 +490,11 @@
         form.append("title", vItem.title || "");
         form.append("caption", vItem.caption || "");
         const bComment = (vItem.comment || $("batchComment").value || "").trim();
-        if (bComment) form.append("comment", bComment);
+        const bCommentCount = parseCommentCount(vItem.commentCount || $("batchCommentCount").value);
+        if (bComment) {
+          form.append("comment", bComment);
+          form.append("commentCount", String(bCommentCount));
+        }
         form.append(isImg ? "photo" : "video", fileObj);
 
         const endpoint = isImg ? "/api/photos/publish" : "/api/reels/publish";
@@ -500,6 +547,9 @@
       publishButton.textContent = "Publishing...";
       resultsBox.replaceChildren();
 
+      const sComment = $("comment").value.trim();
+      const sCommentCount = parseCommentCount($("commentCount").value);
+
       if (files.length === 1) {
         const file = files[0];
         const isImg = isImageItem(file.type, file.name);
@@ -507,8 +557,10 @@
         form.append("pageIds", JSON.stringify(selPages.map(p => p.id)));
         form.append("title", $("title").value);
         form.append("caption", $("caption").value);
-        const sComment = $("comment").value.trim();
-        if (sComment) form.append("comment", sComment);
+        if (sComment) {
+          form.append("comment", sComment);
+          form.append("commentCount", String(sCommentCount));
+        }
         form.append(isImg ? "photo" : "video", file);
 
         const endpoint = isImg ? "/api/photos/publish" : "/api/reels/publish";
@@ -547,8 +599,10 @@
           form.append("pageIds", JSON.stringify([page.id]));
           form.append("title", $("title").value);
           form.append("caption", $("caption").value);
-          const mComment = $("comment").value.trim();
-          if (mComment) form.append("comment", mComment);
+          if (sComment) {
+            form.append("comment", sComment);
+            form.append("commentCount", String(sCommentCount));
+          }
           form.append(isImg ? "photo" : "video", file);
           const endpoint = isImg ? "/api/photos/publish" : "/api/reels/publish";
           try {
