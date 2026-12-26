@@ -33,9 +33,14 @@
     .pages-head label{margin:0}
     .page-tools{display:flex;gap:8px}
     .page-tools button{font-size:12px;padding:8px 10px;background:#edf2f8;color:#334155}
-    #pages{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin-top:10px}
+    .pages-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin-top:10px}
     .page{display:flex;align-items:center;gap:9px;border:1px solid #e1e7ef;border-radius:10px;padding:11px;font-size:14px;font-weight:500;margin:0}
     .page input{width:18px;height:18px;margin:0;flex:none}
+    .commenter-box{background:#f8fafc;border:1px solid #cbd5e1;border-radius:14px;padding:14px;margin-top:18px;display:grid;gap:10px}
+    .commenter-inputs{display:grid;gap:8px;margin-top:4px}
+    .commenter-card{background:#fff;border:1px solid #dbe4f0;border-radius:10px;padding:10px;display:grid;gap:6px}
+    .commenter-card-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;font-weight:700}
+    .commenter-card textarea{min-height:54px;padding:8px;font-size:13px}
     .batch-banner{background:#eef6ff;border:1px solid #bfdbfe;border-radius:14px;padding:14px;margin-top:18px;display:grid;gap:10px}
     .batch-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
     .batch-list{display:grid;gap:8px;max-height:420px;overflow-y:auto}
@@ -89,8 +94,47 @@
         <button id="clearAll" type="button">Clear</button>
       </div>
     </div>
-    <div id="pages"><p class="hint">Load your Pages to see the available destinations.</p></div>
+    <div id="pages" class="pages-grid"><p class="hint">Load your Pages to see the available destinations.</p></div>
     <p class="hint" id="selectedCount">0 Pages selected</p>
+
+    <!-- Cross-Page Commenter & Duplicate Controls -->
+    <div class="commenter-box" id="commenterSection">
+      <div class="topline">
+        <h2>Commenter Pages &amp; Duplicate Settings</h2>
+        <span class="badge" id="commenterSummary">Self only</span>
+      </div>
+
+      <div class="comment-row">
+        <div class="grow">
+          <label for="commentMode" style="margin-top:0">Who posts comments on each published post?</label>
+          <select id="commentMode">
+            <option value="self">Self only (the Page that published the post)</option>
+            <option value="other">Other Pages from my account list</option>
+            <option value="self_and_other">Self + Other Pages from my account list</option>
+          </select>
+        </div>
+        <div class="count-box">
+          <label for="globalCommentCount" style="margin-top:0">Repeat count</label>
+          <input id="globalCommentCount" type="number" min="1" max="10000" value="1" title="How many times each selected commenter repeats its comment">
+        </div>
+      </div>
+
+      <div id="otherCommentersWrap" hidden>
+        <div class="pages-head" style="margin-top:8px">
+          <label>Select Pages from your account list to comment</label>
+          <div class="page-tools">
+            <button id="selectAllCommenters" type="button">Select all</button>
+            <button id="clearAllCommenters" type="button">Clear</button>
+          </div>
+        </div>
+        <div id="commenterPages" class="pages-grid">
+          <p class="hint">Load Pages first to pick commenter Pages.</p>
+        </div>
+        <p class="hint">Tip: You can pick Pages that are different from the destination Page so other Pages comment on it.</p>
+      </div>
+
+      <div id="perCommenterBoxes" class="commenter-inputs"></div>
+    </div>
 
     <!-- Batch 15-item receiver section -->
     <div id="batchBox" class="batch-banner" hidden>
@@ -101,14 +145,14 @@
       <p class="hint" style="margin:0">Each video or photo is matched in order to each selected Facebook Page (#1 → Page 1, #2 → Page 2, etc.). No database used — files stay only in this browser until published.</p>
       <div class="comment-row">
         <div class="grow">
-          <textarea id="batchComment" rows="2" maxlength="2200" placeholder="Optional first comment for all 15 items..." style="min-height:48px"></textarea>
+          <textarea id="batchComment" rows="2" maxlength="2200" placeholder="Optional default/fallback comment for all 15 items..." style="min-height:48px"></textarea>
         </div>
         <div class="count-box">
-          <input id="batchCommentCount" type="number" min="1" max="10000" value="1" title="How many times to duplicate this comment per post">
+          <input id="batchCommentCount" type="number" min="1" max="10000" value="1" title="How many times to duplicate this comment per commenter">
         </div>
         <button class="secondary" id="applyBatchComment" type="button">Apply to all</button>
       </div>
-      <p class="hint" style="margin:0">Number box = how many times to post the same comment on each video/photo (e.g. 2, 3, or 1000).</p>
+      <p class="hint" style="margin:0">Number box = how many times each selected commenter repeats its comment on each item.</p>
       <div id="batchList" class="batch-list"></div>
       <button class="accent" id="publishBatch" type="button">Publish all 15 unique items to selected Pages</button>
     </div>
@@ -125,12 +169,12 @@
       <label for="caption">Caption</label>
       <textarea id="caption" maxlength="2200" placeholder="Write your caption..."></textarea>
 
-      <label for="comment">First comment (optional)</label>
-      <textarea id="comment" maxlength="2200" placeholder="Write a first comment to post automatically after publishing..."></textarea>
+      <label for="comment">Default / Self first comment (optional)</label>
+      <textarea id="comment" maxlength="2200" placeholder="Used for Self (or as fallback if a commenter box is blank)..."></textarea>
 
-      <label for="commentCount">How many times to duplicate comment (per video/post)</label>
+      <label for="commentCount">How many times to duplicate comment (per commenter)</label>
       <input id="commentCount" type="number" min="1" max="10000" value="1" placeholder="1">
-      <p class="hint">Enter 1 for a single comment, 2 for two duplicate comments, 3 for three, or up to 1000+.</p>
+      <p class="hint">Syncs with the Repeat count box above. Enter 1, 2, 3, or up to 10000.</p>
 
       <button class="primary" id="publish" type="button">Publish to selected Pages</button>
     </details>
@@ -149,12 +193,16 @@
   const apiBase = $("apiBase");
   const password = $("password");
   const pagesBox = $("pages");
+  const commenterPagesBox = $("commenterPages");
+  const perCommenterBoxes = $("perCommenterBoxes");
   const statusBox = $("status");
   const resultsBox = $("results");
   const publishButton = $("publish");
   const publishBatchButton = $("publishBatch");
 
-  let receivedItems = []; // Array of { name, title, caption, comment, commentCount, blob, mimeType, fileName }
+  let loadedPages = []; // Array of { id, name }
+  let receivedItems = []; // Array of { name, title, caption, comment, commentCount, blob, mimeType, fileName, sent }
+  const commenterTextMap = new Map(); // pageId -> custom comment text
 
   apiBase.value = localStorage.getItem("reels_api_base") || "";
 
@@ -169,7 +217,6 @@
     return Math.min(n, 10000);
   }
 
-  // Temporary browser-only IndexedDB handoff (no server database)
   function openHandoffDB() {
     return new Promise((resolve, reject) => {
       const req = indexedDB.open("reels_handoff_db", 1);
@@ -281,16 +328,97 @@
     }
   }
 
-  function checkedPages() {
-    return [...pagesBox.querySelectorAll('input[type="checkbox"]:checked')].map((el) => ({
+  function checkedPagesFrom(container) {
+    return [...container.querySelectorAll('input[type="checkbox"]:checked')].map((el) => ({
       id: el.value,
       name: el.dataset.name || el.value
     }));
   }
 
+  function checkedPages() {
+    return checkedPagesFrom(pagesBox);
+  }
+
+  function checkedCommenterPages() {
+    return checkedPagesFrom(commenterPagesBox);
+  }
+
+  function renderPerCommenterBoxes() {
+    const mode = $("commentMode").value;
+    const repeat = parseCommentCount($("globalCommentCount").value);
+    const otherWrap = $("otherCommentersWrap");
+    otherWrap.hidden = mode === "self";
+
+    const selectedOthers = mode === "self" ? [] : checkedCommenterPages();
+    const entries = [];
+    if (mode === "self" || mode === "self_and_other") {
+      entries.push({ id: "__self__", name: "Self (posting Page)" });
+    }
+    for (const p of selectedOthers) {
+      entries.push(p);
+    }
+
+    perCommenterBoxes.replaceChildren();
+    if (entries.length <= 1 && mode === "self") {
+      $("commenterSummary").textContent = `Self · x${repeat}`;
+      return;
+    }
+
+    const title = document.createElement("div");
+    title.className = "hint";
+    title.style.margin = "0";
+    title.textContent = `Enter a different comment for each selected commenter (each repeated x${repeat}). Leave blank to use the default/fallback comment.`;
+    perCommenterBoxes.append(title);
+
+    for (const entry of entries) {
+      const card = document.createElement("div");
+      card.className = "commenter-card";
+
+      const head = document.createElement("div");
+      head.className = "commenter-card-head";
+      head.innerHTML = `<span>${entry.name} ${entry.id === "__self__" ? "" : `(${entry.id})`}</span><span class="badge">x${repeat}</span>`;
+      card.append(head);
+
+      const ta = document.createElement("textarea");
+      ta.maxLength = 2200;
+      ta.placeholder = `Comment from ${entry.name}...`;
+      ta.value = commenterTextMap.get(entry.id) || "";
+      ta.oninput = () => commenterTextMap.set(entry.id, ta.value);
+      card.append(ta);
+
+      perCommenterBoxes.append(card);
+    }
+
+    const modeLabel = mode === "other" ? "Other Pages" : mode === "self_and_other" ? "Self + Other" : "Self";
+    $("commenterSummary").textContent = `${modeLabel} (${entries.length}) · x${repeat}`;
+  }
+
+  function buildCommentConfig(fallbackComment, fallbackCount) {
+    const mode = $("commentMode").value;
+    const repeat = parseCommentCount(fallbackCount ?? $("globalCommentCount").value);
+    const otherIds = mode === "self" ? [] : checkedCommenterPages().map((p) => p.id);
+    const commentsByPageId = {};
+
+    for (const id of otherIds) {
+      const custom = (commenterTextMap.get(id) || "").trim();
+      if (custom) commentsByPageId[id] = custom;
+    }
+    const selfCustom = (commenterTextMap.get("__self__") || "").trim();
+    if (selfCustom) commentsByPageId.__self__ = selfCustom;
+
+    return {
+      mode,
+      commenters: otherIds,
+      defaultComment: (fallbackComment || "").trim(),
+      commentCount: repeat,
+      commentsByPageId
+    };
+  }
+
   function updateCount() {
     const sel = checkedPages();
     $("selectedCount").textContent = `${sel.length} Page(s) selected`;
+    renderPerCommenterBoxes();
     if (receivedItems.length) renderBatchList();
   }
 
@@ -336,7 +464,7 @@
 
       const cmInput = document.createElement("textarea");
       cmInput.className = "grow";
-      cmInput.placeholder = "First comment (optional)...";
+      cmInput.placeholder = "Default/fallback comment for this item (optional)...";
       cmInput.value = item.comment || "";
       cmInput.oninput = () => { item.comment = cmInput.value; };
 
@@ -347,7 +475,7 @@
       cmCount.className = "count-box";
       cmCount.title = "Repeat comment times";
       cmCount.placeholder = "Times";
-      cmCount.value = item.commentCount || 1;
+      cmCount.value = item.commentCount || parseCommentCount($("globalCommentCount").value);
       cmCount.oninput = () => { item.commentCount = parseCommentCount(cmCount.value); };
 
       cmRow.append(cmInput, cmCount);
@@ -370,15 +498,32 @@
 
   $("loadBatchBtn").addEventListener("click", () => checkReceivedBatch(true));
 
+  $("commentMode").addEventListener("change", renderPerCommenterBoxes);
+  $("globalCommentCount").addEventListener("input", () => {
+    const v = parseCommentCount($("globalCommentCount").value);
+    $("commentCount").value = String(v);
+    $("batchCommentCount").value = String(v);
+    renderPerCommenterBoxes();
+  });
+  $("commentCount").addEventListener("input", () => {
+    const v = parseCommentCount($("commentCount").value);
+    $("globalCommentCount").value = String(v);
+    $("batchCommentCount").value = String(v);
+    renderPerCommenterBoxes();
+  });
+
   $("applyBatchComment").addEventListener("click", () => {
     const val = $("batchComment").value;
     const countVal = parseCommentCount($("batchCommentCount").value);
+    $("globalCommentCount").value = String(countVal);
+    $("commentCount").value = String(countVal);
     receivedItems.forEach(item => {
       item.comment = val;
       item.commentCount = countVal;
     });
     renderBatchList();
-    showStatus(`Applied first comment (x${countVal}) to all ${receivedItems.length} items.`, true);
+    renderPerCommenterBoxes();
+    showStatus(`Applied fallback comment (x${countVal}) to all ${receivedItems.length} items.`, true);
   });
 
   $("clearBatch").addEventListener("click", async () => {
@@ -389,27 +534,33 @@
     showStatus("Cleared received items.", true);
   });
 
+  function renderCheckboxList(container, pagesList, onChange) {
+    container.replaceChildren();
+    for (const page of pagesList) {
+      const label = document.createElement("label");
+      label.className = "page";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.value = page.id;
+      checkbox.dataset.name = page.name;
+      checkbox.addEventListener("change", onChange);
+      const name = document.createElement("span");
+      name.textContent = `${page.name} (${page.id})`;
+      label.append(checkbox, name);
+      container.append(label);
+    }
+  }
+
   $("loadPages").addEventListener("click", async () => {
     try {
       $("loadPages").disabled = true;
       showStatus("Connecting to server (may take ~50s if Render free tier is waking up)...", true);
       const data = await request("/api/pages");
-      pagesBox.replaceChildren();
-      for (const page of data.pages) {
-        const label = document.createElement("label");
-        label.className = "page";
-        const checkbox = document.createElement("input");
-        checkbox.type = "checkbox";
-        checkbox.value = page.id;
-        checkbox.dataset.name = page.name;
-        checkbox.addEventListener("change", updateCount);
-        const name = document.createElement("span");
-        name.textContent = `${page.name} (${page.id})`;
-        label.append(checkbox, name);
-        pagesBox.append(label);
-      }
+      loadedPages = data.pages || [];
+      renderCheckboxList(pagesBox, loadedPages, updateCount);
+      renderCheckboxList(commenterPagesBox, loadedPages, renderPerCommenterBoxes);
       updateCount();
-      showStatus(`Loaded ${data.pages.length} configured Facebook Page(s).`, true);
+      showStatus(`Loaded ${loadedPages.length} configured Facebook Page(s).`, true);
     } catch (error) {
       showStatus(error.message);
     } finally {
@@ -425,12 +576,20 @@
     pagesBox.querySelectorAll('input[type="checkbox"]').forEach((el) => el.checked = false);
     updateCount();
   });
+  $("selectAllCommenters").addEventListener("click", () => {
+    commenterPagesBox.querySelectorAll('input[type="checkbox"]').forEach((el) => el.checked = true);
+    renderPerCommenterBoxes();
+  });
+  $("clearAllCommenters").addEventListener("click", () => {
+    commenterPagesBox.querySelectorAll('input[type="checkbox"]').forEach((el) => el.checked = false);
+    renderPerCommenterBoxes();
+  });
 
   function formatCommentInfo(item) {
     if (!item || !item.commentStatus || item.commentStatus === "skipped") return "";
-    if (item.commentStatus === "posted") {
-      const countText = item.commentCount > 1 ? ` x${item.commentCount}` : "";
-      return ` · Comment posted${countText}` + (item.commentId ? " (ID: " + item.commentId + ")" : "");
+    if (item.commentStatus === "posted" || item.commentStatus === "partial") {
+      const countText = item.commentsPosted ? ` (${item.commentsPosted}/${item.commentCount || item.commentsPosted})` : (item.commentCount > 1 ? ` x${item.commentCount}` : "");
+      return ` · Comment ${item.commentStatus}${countText}` + (item.commentId ? " (ID: " + item.commentId + ")" : "");
     }
     return " · Comment failed: " + (item.commentError || "Unknown error");
   }
@@ -485,15 +644,18 @@
           type: vItem.mimeType || defaultMime
         });
 
+        const bComment = (vItem.comment || $("batchComment").value || "").trim();
+        const bCommentCount = parseCommentCount(vItem.commentCount || $("batchCommentCount").value || $("globalCommentCount").value);
+        const commentConfig = buildCommentConfig(bComment, bCommentCount);
+
         const form = new FormData();
         form.append("pageIds", JSON.stringify([page.id]));
         form.append("title", vItem.title || "");
         form.append("caption", vItem.caption || "");
-        const bComment = (vItem.comment || $("batchComment").value || "").trim();
-        const bCommentCount = parseCommentCount(vItem.commentCount || $("batchCommentCount").value);
-        if (bComment) {
+        if (bComment || Object.keys(commentConfig.commentsByPageId).length > 0 || commentConfig.mode !== "self") {
           form.append("comment", bComment);
           form.append("commentCount", String(bCommentCount));
+          form.append("commentConfig", JSON.stringify(commentConfig));
         }
         form.append(isImg ? "photo" : "video", fileObj);
 
@@ -548,7 +710,8 @@
       resultsBox.replaceChildren();
 
       const sComment = $("comment").value.trim();
-      const sCommentCount = parseCommentCount($("commentCount").value);
+      const sCommentCount = parseCommentCount($("commentCount").value || $("globalCommentCount").value);
+      const commentConfig = buildCommentConfig(sComment, sCommentCount);
 
       if (files.length === 1) {
         const file = files[0];
@@ -557,9 +720,10 @@
         form.append("pageIds", JSON.stringify(selPages.map(p => p.id)));
         form.append("title", $("title").value);
         form.append("caption", $("caption").value);
-        if (sComment) {
+        if (sComment || Object.keys(commentConfig.commentsByPageId).length > 0 || commentConfig.mode !== "self") {
           form.append("comment", sComment);
           form.append("commentCount", String(sCommentCount));
+          form.append("commentConfig", JSON.stringify(commentConfig));
         }
         form.append(isImg ? "photo" : "video", file);
 
@@ -599,9 +763,10 @@
           form.append("pageIds", JSON.stringify([page.id]));
           form.append("title", $("title").value);
           form.append("caption", $("caption").value);
-          if (sComment) {
+          if (sComment || Object.keys(commentConfig.commentsByPageId).length > 0 || commentConfig.mode !== "self") {
             form.append("comment", sComment);
             form.append("commentCount", String(sCommentCount));
+            form.append("commentConfig", JSON.stringify(commentConfig));
           }
           form.append(isImg ? "photo" : "video", file);
           const endpoint = isImg ? "/api/photos/publish" : "/api/reels/publish";
@@ -629,12 +794,11 @@
     }
   });
 
-  // Warn before leaving while an upload is running
   window.addEventListener("beforeunload", (event) => {
     if (publishButton.disabled || publishBatchButton.disabled) event.preventDefault();
   });
 
-  // Auto-check if redirected from edit.html with 15 rendered items
+  renderPerCommenterBoxes();
   checkReceivedBatch(false);
 </script>
 </body>
