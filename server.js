@@ -82,7 +82,7 @@ app.use(connectRouter);
 const maxBytes = Number(process.env.MAX_VIDEO_BYTES || 200 * 1024 * 1024);
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: maxBytes, files: 1, fields: 10 },
+  limits: { fileSize: maxBytes, files: 1, fields: 20 },
   fileFilter(req, file, callback) {
     const allowedMime = new Set(["video/mp4", "video/quicktime", "video/x-m4v", "video/webm"]);
     const allowedExt = /\.(mp4|mov|m4v|webm)$/i.test(file.originalname || "");
@@ -96,7 +96,7 @@ const upload = multer({
 const maxPhotoBytes = Number(process.env.MAX_PHOTO_BYTES || 20 * 1024 * 1024);
 const uploadPhoto = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: maxPhotoBytes, files: 1, fields: 10 },
+  limits: { fileSize: maxPhotoBytes, files: 1, fields: 20 },
   fileFilter(req, file, callback) {
     const allowedMime = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
     const allowedExt = /\.(jpe?g|png|webp)$/i.test(file.originalname || "");
@@ -130,6 +130,89 @@ function normalizeCommentCount(value) {
   return Math.min(parsed, 10000);
 }
 
+function parseCommentConfig(body) {
+  const fallbackComment = String(body.comment || "").trim().slice(0, 2200);
+  const fallbackCount = normalizeCommentCount(body.commentCount);
+
+  if (!body.commentConfig) {
+    return {
+      mode: "self",
+      commenters: [],
+      defaultComment: fallbackComment,
+      commentCount: fallbackCount,
+      commentsByPageId: {}
+    };
+  }
+
+  let parsed = {};
+  try {
+    parsed = typeof body.commentConfig === "string"
+      ? JSON.parse(body.commentConfig)
+      : body.commentConfig;
+  } catch {
+    parsed = {};
+  }
+
+  const mode = ["self", "other", "self_and_other"].includes(parsed.mode)
+    ? parsed.mode
+    : "self";
+  const commenters = Array.isArray(parsed.commenters)
+    ? [...new Set(parsed.commenters.map(String))]
+    : [];
+  const defaultComment = String(parsed.defaultComment ?? fallbackComment).trim().slice(0, 2200);
+  const commentCount = normalizeCommentCount(parsed.commentCount ?? fallbackCount);
+  const rawMap = parsed.commentsByPageId && typeof parsed.commentsByPageId === "object"
+    ? parsed.commentsByPageId
+    : {};
+
+  const commentsByPageId = {};
+  for (const [key, val] of Object.entries(rawMap)) {
+    const text = String(val || "").trim().slice(0, 2200);
+    if (text) commentsByPageId[String(key)] = text;
+  }
+
+  return { mode, commenters, defaultComment, commentCount, commentsByPageId };
+}
+
+function resolveCommenters({ page, availablePages, commentConfig }) {
+  const byId = new Map(availablePages.map((p) => [String(p.id), p]));
+  const targets = [];
+
+  const addTarget = (targetPage, role, mapKey) => {
+    if (!targetPage) return;
+    const message = (
+      commentConfig.commentsByPageId[mapKey] ||
+      commentConfig.commentsByPageId[String(targetPage.id)] ||
+      commentConfig.defaultComment ||
+      ""
+    ).trim();
+    if (!message) return;
+    targets.push({
+      page: targetPage,
+      role,
+      message,
+      repeat: commentConfig.commentCount
+    });
+  };
+
+  if (commentConfig.mode === "self" || commentConfig.mode === "self_and_other") {
+    addTarget(page, "self", "__self__");
+  }
+
+  if (commentConfig.mode === "other" || commentConfig.mode === "self_and_other") {
+    for (const commenterId of commentConfig.commenters) {
+      const commenterPage = byId.get(String(commenterId));
+      if (!commenterPage) continue;
+      if (commentConfig.mode === "self_and_other" && String(commenterPage.id) === String(page.id)) {
+        continue;
+      }
+      addTarget(commenterPage, "other", String(commenterPage.id));
+    }
+  }
+
+  return targets;
+}
+
 async function readMetaResponse(response) {
   const text = await response.text();
   let data;
@@ -154,7 +237,7 @@ async function metaPost(url, options = {}) {
   return readMetaResponse(response);
 }
 
-// Posts one comment with short retries.
+// Posts one comment using the selected commenter Page's access token.
 async function postComment({ page, objectId, comment, initialDelays = [5000, 10000, 15000] }) {
   let lastError = null;
 
@@ -168,7 +251,7 @@ async function postComment({ page, objectId, comment, initialDelays = [5000, 100
       return { ok: true, commentId: data?.id ? String(data.id) : undefined };
     } catch (error) {
       lastError = error;
-      console.warn(`Comment attempt failed for Page ${page.id} object ${objectId}:`, error.meta || error.message);
+      console.warn(`Comment attempt failed by Page ${page.id} on object ${objectId}:`, error.meta || error.message);
     }
   }
 
@@ -178,45 +261,75 @@ async function postComment({ page, objectId, comment, initialDelays = [5000, 100
   };
 }
 
-// Duplicates the same comment `commentCount` times on one published object.
-async function postCommentsToObject({ page, objectId, comment, commentCount = 1, initialDelays = [5000, 10000, 15000] }) {
-  const total = normalizeCommentCount(commentCount);
+// Runs all configured commenters (self, other Pages, or both) with per-commenter repetition.
+async function runCommentTargets({ objectId, targets, initialDelays = [5000, 10000, 15000] }) {
+  if (!targets.length) {
+    return { commentStatus: "skipped", commentsPosted: 0, commentCount: 0, commentResults: [] };
+  }
+
   const gapMs = Number(process.env.COMMENT_REPEAT_DELAY_MS || 1500);
-  let postedCount = 0;
+  const commentResults = [];
+  let totalRequested = 0;
+  let totalPosted = 0;
   let lastCommentId;
   let lastError;
 
-  for (let i = 0; i < total; i++) {
-    const delays = i === 0 ? initialDelays : [gapMs];
-    const res = await postComment({ page, objectId, comment, initialDelays: delays });
-    if (res.ok) {
-      postedCount++;
-      if (res.commentId) lastCommentId = res.commentId;
-    } else {
-      lastError = res.error;
-      break;
+  for (const target of targets) {
+    const repeat = normalizeCommentCount(target.repeat);
+    totalRequested += repeat;
+    let postedForTarget = 0;
+    let targetLastId;
+    let targetLastError;
+
+    for (let i = 0; i < repeat; i++) {
+      const delays = i === 0 && totalPosted === 0 ? initialDelays : [gapMs];
+      const res = await postComment({
+        page: target.page,
+        objectId,
+        comment: target.message,
+        initialDelays: delays
+      });
+      if (res.ok) {
+        postedForTarget++;
+        totalPosted++;
+        if (res.commentId) {
+          targetLastId = res.commentId;
+          lastCommentId = res.commentId;
+        }
+      } else {
+        targetLastError = res.error;
+        lastError = res.error;
+        break;
+      }
     }
+
+    commentResults.push({
+      commenterId: String(target.page.id),
+      commenterName: target.page.name,
+      role: target.role,
+      requested: repeat,
+      posted: postedForTarget,
+      status: postedForTarget === repeat ? "posted" : (postedForTarget > 0 ? "partial" : "failed"),
+      ...(targetLastId ? { commentId: targetLastId } : {}),
+      ...(targetLastError ? { error: targetLastError } : {})
+    });
   }
 
-  if (postedCount === 0) {
-    return {
-      commentStatus: "failed",
-      commentCount: total,
-      commentsPosted: 0,
-      commentError: lastError || "Could not post comment."
-    };
-  }
+  let commentStatus = "failed";
+  if (totalPosted === totalRequested && totalRequested > 0) commentStatus = "posted";
+  else if (totalPosted > 0) commentStatus = "partial";
 
   return {
-    commentStatus: postedCount === total ? "posted" : "partial",
-    commentCount: total,
-    commentsPosted: postedCount,
-    commentId: lastCommentId,
-    ...(lastError ? { commentError: lastError } : {})
+    commentStatus,
+    commentCount: totalRequested,
+    commentsPosted: totalPosted,
+    ...(lastCommentId ? { commentId: lastCommentId } : {}),
+    ...(lastError && totalPosted < totalRequested ? { commentError: lastError } : {}),
+    commentResults
   };
 }
 
-async function publishReelToPage({ page, file, caption, title, comment, commentCount }) {
+async function publishReelToPage({ page, availablePages, file, caption, title, commentConfig }) {
   const startUrl = new URL(`https://graph.facebook.com/${API_VERSION}/${page.id}/video_reels`);
   startUrl.searchParams.set("upload_phase", "start");
   startUrl.searchParams.set("access_token", page.accessToken);
@@ -251,15 +364,13 @@ async function publishReelToPage({ page, file, caption, title, comment, commentC
   const finished = await metaPost(finishUrl);
   const videoId = String(started.video_id);
 
-  let commentResult = { commentStatus: "skipped" };
-  if (comment) {
-    commentResult = await postCommentsToObject({ page, objectId: videoId, comment, commentCount });
-  }
+  const targets = resolveCommenters({ page, availablePages, commentConfig });
+  const commentResult = await runCommentTargets({ objectId: videoId, targets });
 
   return { videoId, accepted: finished.success !== false, metaResponse: finished, ...commentResult };
 }
 
-async function publishPhotoToPage({ page, file, caption, title, comment, commentCount }) {
+async function publishPhotoToPage({ page, availablePages, file, caption, title, commentConfig }) {
   const form = new FormData();
   form.append("access_token", page.accessToken);
   form.append("published", "true");
@@ -272,16 +383,11 @@ async function publishPhotoToPage({ page, file, caption, title, comment, comment
   const photoId = published?.id ? String(published.id) : undefined;
   const postId = published?.post_id ? String(published.post_id) : undefined;
 
-  let commentResult = { commentStatus: "skipped" };
-  if (comment && (postId || photoId)) {
-    commentResult = await postCommentsToObject({
-      page,
-      objectId: postId || photoId,
-      comment,
-      commentCount,
-      initialDelays: [2000, 5000]
-    });
-  }
+  const targets = resolveCommenters({ page, availablePages, commentConfig });
+  const objectId = postId || photoId;
+  const commentResult = objectId
+    ? await runCommentTargets({ objectId, targets, initialDelays: [2000, 5000] })
+    : { commentStatus: "skipped", commentsPosted: 0, commentCount: 0, commentResults: [] };
 
   return { photoId, postId, accepted: Boolean(photoId || postId), metaResponse: published, ...commentResult };
 }
@@ -308,14 +414,20 @@ function publishRoute(kind, publish) {
 
     const caption = String(req.body.caption || "").trim().slice(0, 2200);
     const title = String(req.body.title || "").trim().slice(0, 255);
-    const comment = String(req.body.comment || "").trim().slice(0, 2200);
-    const commentCount = normalizeCommentCount(req.body.commentCount);
+    const commentConfig = parseCommentConfig(req.body);
     const results = [];
 
     for (const page of selected) {
       const who = { pageId: String(page.id), pageName: page.name };
       try {
-        const result = await publish({ page, file: req.file, caption, title, comment, commentCount });
+        const result = await publish({
+          page,
+          availablePages: req.pages,
+          file: req.file,
+          caption,
+          title,
+          commentConfig
+        });
         results.push({ ...who, ...result, status: "accepted" });
       } catch (error) {
         console.error(`${kind} publish failed for Page ${page.id}:`, error.meta || error.message);
