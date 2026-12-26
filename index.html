@@ -36,7 +36,7 @@
     .pages-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin-top:10px}
     .page{display:flex;align-items:center;gap:9px;border:1px solid #e1e7ef;border-radius:10px;padding:11px;font-size:14px;font-weight:500;margin:0}
     .page input{width:18px;height:18px;margin:0;flex:none}
-    .commenter-box{background:#f8fafc;border:1px solid #cbd5e1;border-radius:14px;padding:14px;margin-top:18px;display:grid;gap:10px}
+    .commenter-box{background:#f8fafc;border:1px solid #cbd5e1;border-radius:14px;padding:14px;margin-top:16px;display:grid;gap:10px}
     .commenter-inputs{display:grid;gap:8px;margin-top:4px}
     .commenter-card{background:#fff;border:1px solid #dbe4f0;border-radius:10px;padding:10px;display:grid;gap:6px}
     .commenter-card-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;font-weight:700}
@@ -97,45 +97,6 @@
     <div id="pages" class="pages-grid"><p class="hint">Load your Pages to see the available destinations.</p></div>
     <p class="hint" id="selectedCount">0 Pages selected</p>
 
-    <!-- Cross-Page Commenter & Duplicate Controls -->
-    <div class="commenter-box" id="commenterSection">
-      <div class="topline">
-        <h2>Commenter Pages &amp; Duplicate Settings</h2>
-        <span class="badge" id="commenterSummary">Self only</span>
-      </div>
-
-      <div class="comment-row">
-        <div class="grow">
-          <label for="commentMode" style="margin-top:0">Who posts comments on each published post?</label>
-          <select id="commentMode">
-            <option value="self">Self only (the Page that published the post)</option>
-            <option value="other">Other Pages from my account list</option>
-            <option value="self_and_other">Self + Other Pages from my account list</option>
-          </select>
-        </div>
-        <div class="count-box">
-          <label for="globalCommentCount" style="margin-top:0">Repeat count</label>
-          <input id="globalCommentCount" type="number" min="1" max="10000" value="1" title="How many times each selected commenter repeats its comment">
-        </div>
-      </div>
-
-      <div id="otherCommentersWrap" hidden>
-        <div class="pages-head" style="margin-top:8px">
-          <label>Select Pages from your account list to comment</label>
-          <div class="page-tools">
-            <button id="selectAllCommenters" type="button">Select all</button>
-            <button id="clearAllCommenters" type="button">Clear</button>
-          </div>
-        </div>
-        <div id="commenterPages" class="pages-grid">
-          <p class="hint">Load Pages first to pick commenter Pages.</p>
-        </div>
-        <p class="hint">Tip: You can pick Pages that are different from the destination Page so other Pages comment on it.</p>
-      </div>
-
-      <div id="perCommenterBoxes" class="commenter-inputs"></div>
-    </div>
-
     <!-- Batch 15-item receiver section -->
     <div id="batchBox" class="batch-banner" hidden>
       <div class="batch-head">
@@ -154,6 +115,10 @@
       </div>
       <p class="hint" style="margin:0">Number box = how many times each selected commenter repeats its comment on each item.</p>
       <div id="batchList" class="batch-list"></div>
+
+      <!-- Commenter controls at the bottom of the 15-item batch section -->
+      <div id="batchCommenterMount"></div>
+
       <button class="accent" id="publishBatch" type="button">Publish all 15 unique items to selected Pages</button>
     </div>
 
@@ -174,7 +139,10 @@
 
       <label for="commentCount">How many times to duplicate comment (per commenter)</label>
       <input id="commentCount" type="number" min="1" max="10000" value="1" placeholder="1">
-      <p class="hint">Syncs with the Repeat count box above. Enter 1, 2, 3, or up to 10000.</p>
+      <p class="hint">Syncs with the Repeat count box below. Enter 1, 2, 3, or up to 10000.</p>
+
+      <!-- Commenter controls at the bottom of the manual/single post section -->
+      <div id="singleCommenterMount"></div>
 
       <button class="primary" id="publish" type="button">Publish to selected Pages</button>
     </details>
@@ -188,13 +156,52 @@
   </section>
 </main>
 
+<!-- Shared template mounted in BOTH Batch (15-item) and Manual/Single sections -->
+<template id="commenterBoxTemplate">
+  <div class="commenter-box">
+    <div class="topline">
+      <h2>Commenter Pages &amp; Duplicate Settings</h2>
+      <span class="badge" data-role="summary">Self only</span>
+    </div>
+
+    <div class="comment-row">
+      <div class="grow">
+        <label style="margin-top:0">Who posts comments on each published post?</label>
+        <select data-role="mode">
+          <option value="self">Self only (the Page that published the post)</option>
+          <option value="other">Other Pages from my account list</option>
+          <option value="self_and_other">Self + Other Pages from my account list</option>
+        </select>
+      </div>
+      <div class="count-box">
+        <label style="margin-top:0">Repeat count</label>
+        <input type="number" min="1" max="10000" value="1" data-role="repeat" title="How many times each selected commenter repeats its comment">
+      </div>
+    </div>
+
+    <div data-role="otherWrap" hidden>
+      <div class="pages-head" style="margin-top:8px">
+        <label>Select Pages from your account list to comment</label>
+        <div class="page-tools">
+          <button type="button" data-role="selectAll">Select all</button>
+          <button type="button" data-role="clearAll">Clear</button>
+        </div>
+      </div>
+      <div class="pages-grid" data-role="commenterPages">
+        <p class="hint">Load Pages first to pick commenter Pages.</p>
+      </div>
+      <p class="hint">Tip: Pick Pages from your account list to comment on the published post.</p>
+    </div>
+
+    <div class="commenter-inputs" data-role="perBoxes"></div>
+  </div>
+</template>
+
 <script>
   const $ = (id) => document.getElementById(id);
   const apiBase = $("apiBase");
   const password = $("password");
   const pagesBox = $("pages");
-  const commenterPagesBox = $("commenterPages");
-  const perCommenterBoxes = $("perCommenterBoxes");
   const statusBox = $("status");
   const resultsBox = $("results");
   const publishButton = $("publish");
@@ -202,7 +209,12 @@
 
   let loadedPages = []; // Array of { id, name }
   let receivedItems = []; // Array of { name, title, caption, comment, commentCount, blob, mimeType, fileName, sent }
-  const commenterTextMap = new Map(); // pageId -> custom comment text
+  const commenterState = {
+    mode: "self",
+    repeat: 1,
+    selectedIds: new Set(),
+    textById: new Map() // pageId or "__self__" -> comment text
+  };
 
   apiBase.value = localStorage.getItem("reels_api_base") || "";
 
@@ -328,82 +340,156 @@
     }
   }
 
-  function checkedPagesFrom(container) {
-    return [...container.querySelectorAll('input[type="checkbox"]:checked')].map((el) => ({
+  function checkedPages() {
+    return [...pagesBox.querySelectorAll('input[type="checkbox"]:checked')].map((el) => ({
       id: el.value,
       name: el.dataset.name || el.value
     }));
   }
 
-  function checkedPages() {
-    return checkedPagesFrom(pagesBox);
+  function getCommenterMounts() {
+    return [$("batchCommenterMount"), $("singleCommenterMount")]
+      .map((el) => el?.querySelector(".commenter-box"))
+      .filter(Boolean);
   }
 
-  function checkedCommenterPages() {
-    return checkedPagesFrom(commenterPagesBox);
+  function mountCommenterBoxes() {
+    const tpl = $("commenterBoxTemplate");
+    for (const mount of [$("batchCommenterMount"), $("singleCommenterMount")]) {
+      mount.replaceChildren(tpl.content.cloneNode(true));
+      const box = mount.querySelector(".commenter-box");
+      const modeSel = box.querySelector('[data-role="mode"]');
+      const repeatInp = box.querySelector('[data-role="repeat"]');
+      const selectAllBtn = box.querySelector('[data-role="selectAll"]');
+      const clearAllBtn = box.querySelector('[data-role="clearAll"]');
+
+      modeSel.addEventListener("change", () => {
+        commenterState.mode = modeSel.value;
+        syncCommenterMounts();
+      });
+
+      repeatInp.addEventListener("input", () => {
+        const v = parseCommentCount(repeatInp.value);
+        commenterState.repeat = v;
+        $("commentCount").value = String(v);
+        $("batchCommentCount").value = String(v);
+        syncCommenterMounts();
+      });
+
+      selectAllBtn.addEventListener("click", () => {
+        commenterState.selectedIds = new Set(loadedPages.map((p) => String(p.id)));
+        syncCommenterMounts();
+      });
+
+      clearAllBtn.addEventListener("click", () => {
+        commenterState.selectedIds.clear();
+        syncCommenterMounts();
+      });
+    }
+    syncCommenterMounts();
   }
 
-  function renderPerCommenterBoxes() {
-    const mode = $("commentMode").value;
-    const repeat = parseCommentCount($("globalCommentCount").value);
-    const otherWrap = $("otherCommentersWrap");
-    otherWrap.hidden = mode === "self";
+  function syncCommenterMounts() {
+    const repeat = commenterState.repeat;
+    const mode = commenterState.mode;
+    const selectedOthers = loadedPages.filter((p) => commenterState.selectedIds.has(String(p.id)));
 
-    const selectedOthers = mode === "self" ? [] : checkedCommenterPages();
     const entries = [];
     if (mode === "self" || mode === "self_and_other") {
       entries.push({ id: "__self__", name: "Self (posting Page)" });
     }
-    for (const p of selectedOthers) {
-      entries.push(p);
-    }
-
-    perCommenterBoxes.replaceChildren();
-    if (entries.length <= 1 && mode === "self") {
-      $("commenterSummary").textContent = `Self · x${repeat}`;
-      return;
-    }
-
-    const title = document.createElement("div");
-    title.className = "hint";
-    title.style.margin = "0";
-    title.textContent = `Enter a different comment for each selected commenter (each repeated x${repeat}). Leave blank to use the default/fallback comment.`;
-    perCommenterBoxes.append(title);
-
-    for (const entry of entries) {
-      const card = document.createElement("div");
-      card.className = "commenter-card";
-
-      const head = document.createElement("div");
-      head.className = "commenter-card-head";
-      head.innerHTML = `<span>${entry.name} ${entry.id === "__self__" ? "" : `(${entry.id})`}</span><span class="badge">x${repeat}</span>`;
-      card.append(head);
-
-      const ta = document.createElement("textarea");
-      ta.maxLength = 2200;
-      ta.placeholder = `Comment from ${entry.name}...`;
-      ta.value = commenterTextMap.get(entry.id) || "";
-      ta.oninput = () => commenterTextMap.set(entry.id, ta.value);
-      card.append(ta);
-
-      perCommenterBoxes.append(card);
+    if (mode !== "self") {
+      for (const p of selectedOthers) entries.push(p);
     }
 
     const modeLabel = mode === "other" ? "Other Pages" : mode === "self_and_other" ? "Self + Other" : "Self";
-    $("commenterSummary").textContent = `${modeLabel} (${entries.length}) · x${repeat}`;
+    const summaryText = `${modeLabel} (${entries.length}) · x${repeat}`;
+
+    for (const box of getCommenterMounts()) {
+      const modeSel = box.querySelector('[data-role="mode"]');
+      const repeatInp = box.querySelector('[data-role="repeat"]');
+      const otherWrap = box.querySelector('[data-role="otherWrap"]');
+      const pagesGrid = box.querySelector('[data-role="commenterPages"]');
+      const perBoxes = box.querySelector('[data-role="perBoxes"]');
+      const summary = box.querySelector('[data-role="summary"]');
+
+      modeSel.value = mode;
+      if (document.activeElement !== repeatInp) repeatInp.value = String(repeat);
+      summary.textContent = summaryText;
+      otherWrap.hidden = mode === "self";
+
+      if (!loadedPages.length) {
+        pagesGrid.innerHTML = '<p class="hint">Load Pages first to pick commenter Pages.</p>';
+      } else {
+        pagesGrid.replaceChildren();
+        for (const page of loadedPages) {
+          const id = String(page.id);
+          const label = document.createElement("label");
+          label.className = "page";
+          const checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.value = id;
+          checkbox.checked = commenterState.selectedIds.has(id);
+          checkbox.addEventListener("change", () => {
+            if (checkbox.checked) commenterState.selectedIds.add(id);
+            else commenterState.selectedIds.delete(id);
+            syncCommenterMounts();
+          });
+          const name = document.createElement("span");
+          name.textContent = `${page.name} (${id})`;
+          label.append(checkbox, name);
+          pagesGrid.append(label);
+        }
+      }
+
+      perBoxes.replaceChildren();
+      if (entries.length > 1 || mode !== "self") {
+        const hint = document.createElement("div");
+        hint.className = "hint";
+        hint.style.margin = "0";
+        hint.textContent = `Enter a different comment for each selected commenter (each repeated x${repeat}). Leave blank to use the default/fallback comment.`;
+        perBoxes.append(hint);
+
+        for (const entry of entries) {
+          const card = document.createElement("div");
+          card.className = "commenter-card";
+
+          const head = document.createElement("div");
+          head.className = "commenter-card-head";
+          head.innerHTML = `<span>${entry.name} ${entry.id === "__self__" ? "" : `(${entry.id})`}</span><span class="badge">x${repeat}</span>`;
+          card.append(head);
+
+          const ta = document.createElement("textarea");
+          ta.maxLength = 2200;
+          ta.placeholder = `Comment from ${entry.name}...`;
+          ta.value = commenterState.textById.get(entry.id) || "";
+          ta.addEventListener("input", () => {
+            commenterState.textById.set(entry.id, ta.value);
+            for (const otherBox of getCommenterMounts()) {
+              if (otherBox === box) continue;
+              const match = otherBox.querySelector(`textarea[data-entry-id="${entry.id}"]`);
+              if (match && document.activeElement !== match) match.value = ta.value;
+            }
+          });
+          ta.dataset.entryId = entry.id;
+          card.append(ta);
+          perBoxes.append(card);
+        }
+      }
+    }
   }
 
   function buildCommentConfig(fallbackComment, fallbackCount) {
-    const mode = $("commentMode").value;
-    const repeat = parseCommentCount(fallbackCount ?? $("globalCommentCount").value);
-    const otherIds = mode === "self" ? [] : checkedCommenterPages().map((p) => p.id);
+    const mode = commenterState.mode;
+    const repeat = parseCommentCount(fallbackCount ?? commenterState.repeat);
+    const otherIds = mode === "self" ? [] : [...commenterState.selectedIds];
     const commentsByPageId = {};
 
     for (const id of otherIds) {
-      const custom = (commenterTextMap.get(id) || "").trim();
+      const custom = (commenterState.textById.get(id) || "").trim();
       if (custom) commentsByPageId[id] = custom;
     }
-    const selfCustom = (commenterTextMap.get("__self__") || "").trim();
+    const selfCustom = (commenterState.textById.get("__self__") || "").trim();
     if (selfCustom) commentsByPageId.__self__ = selfCustom;
 
     return {
@@ -418,7 +504,6 @@
   function updateCount() {
     const sel = checkedPages();
     $("selectedCount").textContent = `${sel.length} Page(s) selected`;
-    renderPerCommenterBoxes();
     if (receivedItems.length) renderBatchList();
   }
 
@@ -475,12 +560,11 @@
       cmCount.className = "count-box";
       cmCount.title = "Repeat comment times";
       cmCount.placeholder = "Times";
-      cmCount.value = item.commentCount || parseCommentCount($("globalCommentCount").value);
+      cmCount.value = item.commentCount || commenterState.repeat;
       cmCount.oninput = () => { item.commentCount = parseCommentCount(cmCount.value); };
 
       cmRow.append(cmInput, cmCount);
       row.append(cmRow);
-
       list.append(row);
     });
   }
@@ -498,31 +582,24 @@
 
   $("loadBatchBtn").addEventListener("click", () => checkReceivedBatch(true));
 
-  $("commentMode").addEventListener("change", renderPerCommenterBoxes);
-  $("globalCommentCount").addEventListener("input", () => {
-    const v = parseCommentCount($("globalCommentCount").value);
-    $("commentCount").value = String(v);
-    $("batchCommentCount").value = String(v);
-    renderPerCommenterBoxes();
-  });
   $("commentCount").addEventListener("input", () => {
     const v = parseCommentCount($("commentCount").value);
-    $("globalCommentCount").value = String(v);
+    commenterState.repeat = v;
     $("batchCommentCount").value = String(v);
-    renderPerCommenterBoxes();
+    syncCommenterMounts();
   });
 
   $("applyBatchComment").addEventListener("click", () => {
     const val = $("batchComment").value;
     const countVal = parseCommentCount($("batchCommentCount").value);
-    $("globalCommentCount").value = String(countVal);
+    commenterState.repeat = countVal;
     $("commentCount").value = String(countVal);
     receivedItems.forEach(item => {
       item.comment = val;
       item.commentCount = countVal;
     });
     renderBatchList();
-    renderPerCommenterBoxes();
+    syncCommenterMounts();
     showStatus(`Applied fallback comment (x${countVal}) to all ${receivedItems.length} items.`, true);
   });
 
@@ -534,32 +611,28 @@
     showStatus("Cleared received items.", true);
   });
 
-  function renderCheckboxList(container, pagesList, onChange) {
-    container.replaceChildren();
-    for (const page of pagesList) {
-      const label = document.createElement("label");
-      label.className = "page";
-      const checkbox = document.createElement("input");
-      checkbox.type = "checkbox";
-      checkbox.value = page.id;
-      checkbox.dataset.name = page.name;
-      checkbox.addEventListener("change", onChange);
-      const name = document.createElement("span");
-      name.textContent = `${page.name} (${page.id})`;
-      label.append(checkbox, name);
-      container.append(label);
-    }
-  }
-
   $("loadPages").addEventListener("click", async () => {
     try {
       $("loadPages").disabled = true;
       showStatus("Connecting to server (may take ~50s if Render free tier is waking up)...", true);
       const data = await request("/api/pages");
       loadedPages = data.pages || [];
-      renderCheckboxList(pagesBox, loadedPages, updateCount);
-      renderCheckboxList(commenterPagesBox, loadedPages, renderPerCommenterBoxes);
+      pagesBox.replaceChildren();
+      for (const page of loadedPages) {
+        const label = document.createElement("label");
+        label.className = "page";
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.value = page.id;
+        checkbox.dataset.name = page.name;
+        checkbox.addEventListener("change", updateCount);
+        const name = document.createElement("span");
+        name.textContent = `${page.name} (${page.id})`;
+        label.append(checkbox, name);
+        pagesBox.append(label);
+      }
       updateCount();
+      syncCommenterMounts();
       showStatus(`Loaded ${loadedPages.length} configured Facebook Page(s).`, true);
     } catch (error) {
       showStatus(error.message);
@@ -575,14 +648,6 @@
   $("clearAll").addEventListener("click", () => {
     pagesBox.querySelectorAll('input[type="checkbox"]').forEach((el) => el.checked = false);
     updateCount();
-  });
-  $("selectAllCommenters").addEventListener("click", () => {
-    commenterPagesBox.querySelectorAll('input[type="checkbox"]').forEach((el) => el.checked = true);
-    renderPerCommenterBoxes();
-  });
-  $("clearAllCommenters").addEventListener("click", () => {
-    commenterPagesBox.querySelectorAll('input[type="checkbox"]').forEach((el) => el.checked = false);
-    renderPerCommenterBoxes();
   });
 
   function formatCommentInfo(item) {
@@ -611,7 +676,6 @@
     resultsBox.append(row);
   }
 
-  // Publish 15 unique videos/photos (1 item per selected Page)
   publishBatchButton.addEventListener("click", async () => {
     try {
       const selPages = checkedPages();
@@ -645,7 +709,7 @@
         });
 
         const bComment = (vItem.comment || $("batchComment").value || "").trim();
-        const bCommentCount = parseCommentCount(vItem.commentCount || $("batchCommentCount").value || $("globalCommentCount").value);
+        const bCommentCount = parseCommentCount(vItem.commentCount || $("batchCommentCount").value || commenterState.repeat);
         const commentConfig = buildCommentConfig(bComment, bCommentCount);
 
         const form = new FormData();
@@ -663,11 +727,7 @@
         const uploadController = new AbortController();
         const uploadTimeout = setTimeout(() => uploadController.abort(), 5 * 60 * 1000);
         try {
-          const data = await request(endpoint, {
-            method: "POST",
-            body: form,
-            signal: uploadController.signal
-          });
+          const data = await request(endpoint, { method: "POST", body: form, signal: uploadController.signal });
           const item = (data.results && data.results[0]) || {};
           const idText = item.videoId ? "Video ID: " + item.videoId : (item.postId ? "Post ID: " + item.postId : (item.photoId ? "Photo ID: " + item.photoId : ""));
           if (item.status === "accepted" || item.status === "posted" || data.ok) {
@@ -695,7 +755,6 @@
     }
   });
 
-  // Manual upload (1 video/photo to all selected Pages, OR multiple selected files matched 1-to-1)
   publishButton.addEventListener("click", async () => {
     try {
       const selPages = checkedPages();
@@ -710,7 +769,7 @@
       resultsBox.replaceChildren();
 
       const sComment = $("comment").value.trim();
-      const sCommentCount = parseCommentCount($("commentCount").value || $("globalCommentCount").value);
+      const sCommentCount = parseCommentCount($("commentCount").value || commenterState.repeat);
       const commentConfig = buildCommentConfig(sComment, sCommentCount);
 
       if (files.length === 1) {
@@ -733,11 +792,7 @@
         const uploadTimeout = setTimeout(() => uploadController.abort(), 15 * 60 * 1000);
         let data;
         try {
-          data = await request(endpoint, {
-            method: "POST",
-            body: form,
-            signal: uploadController.signal
-          });
+          data = await request(endpoint, { method: "POST", body: form, signal: uploadController.signal });
         } finally {
           clearTimeout(uploadTimeout);
         }
@@ -798,7 +853,7 @@
     if (publishButton.disabled || publishBatchButton.disabled) event.preventDefault();
   });
 
-  renderPerCommenterBoxes();
+  mountCommenterBoxes();
   checkReceivedBatch(false);
 </script>
 </body>
